@@ -26,6 +26,7 @@ type Driver struct {
 	token       string
 	refresh     string
 	deviceIDVal string
+	captchaToken string
 }
 
 var config = driver.Config{
@@ -315,6 +316,7 @@ var (
 	_ driver.OfflineTaskRefresher     = (*Driver)(nil)
 	_ driver.OfflineTaskDeleter       = (*Driver)(nil)
 	_ driver.AuthRefresher            = (*Driver)(nil)
+	_ driver.SMSLoginProvider         = (*Driver)(nil)
 	_ driver.AuthCredentialConsumer   = (*Driver)(nil)
 	_ driver.AuthPersistConsumer      = (*Driver)(nil)
 	_ driver.ConnectionErrorExplainer = (*Driver)(nil)

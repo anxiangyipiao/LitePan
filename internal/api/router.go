@@ -400,6 +400,8 @@ func NewRouter(d Deps) http.Handler {
 			})
 			r.Post("/qr/start", h.startQRLogin)
 			r.Post("/qr/poll", h.pollQRLogin)
+			r.Post("/sms/send", h.sendSMSCode)
+			r.Post("/sms/verify", h.verifySMSCode)
 		})
 		r.Route("/files", func(r chi.Router) {
 			r.Group(func(r chi.Router) {

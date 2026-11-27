@@ -2,9 +2,12 @@ package guangya
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"litepan/internal/domain"
 	"litepan/internal/driver"
@@ -86,7 +89,7 @@ func (d *Driver) buildAccountHeaders() map[string]string {
 		"Content-Type":       "application/json",
 		"X-Device-Model":     "chrome%2F147.0.0.0",
 		"X-Device-Name":      "PC-Chrome",
-		"X-Device-Sign":      "wdi10." + deviceID + "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+		"X-Device-Sign":      "wdi10." + deviceID,
 		"X-Net-Work-Type":    "NONE",
 		"X-OS-Version":       "MacIntel",
 		"X-Platform-Version": "1",
@@ -101,6 +104,68 @@ func (d *Driver) buildAccountHeaders() map[string]string {
 
 func (d *Driver) waitOperationDelay(ctx context.Context) error {
 	return driver.WaitRequestInterval(ctx, d.intervalGate, defaultOperationDelayMS)
+}
+
+func newAccountClient() *http.Client {
+	return httpx.NewClient(httpx.ClientOptions{Timeout: 30 * time.Second})
+}
+
+func newDeviceID() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return hex.EncodeToString([]byte("litepan-guangya-dev-id!!"))
+	}
+	return hex.EncodeToString(b)
+}
+
+func buildSMSAccountHeaders(clientID, deviceID, captchaToken string) map[string]string {
+	h := map[string]string{
+		"Accept":             "application/json, text/plain, */*",
+		"Content-Type":       "application/json",
+		"X-Device-Model":     "chrome%2F147.0.0.0",
+		"X-Device-Name":      "PC-Chrome",
+		"X-Device-Sign":      "wdi10." + deviceID,
+		"X-Net-Work-Type":    "NONE",
+		"X-OS-Version":       "MacIntel",
+		"X-Platform-Version": "1",
+		"X-Protocol-Version": "301",
+		"X-Provider-Name":    "NONE",
+		"X-SDK-Version":      "9.0.2",
+		"X-Client-Id":        clientID,
+		"X-Client-Version":   "0.0.1",
+		"X-Device-Id":        deviceID,
+	}
+	if captchaToken != "" {
+		h["X-Captcha-Token"] = captchaToken
+	}
+	return h
+}
+
+// smsAccountPOST 是短信登录三步（发码/校验/signin）的无 token 请求：
+// 按指定 deviceID 组头，captchaToken 为空则不带 X-Captcha-Token。
+func (d *Driver) smsAccountPOST(ctx context.Context, deviceID, captchaToken, path string, body map[string]any, out any) error {
+	if err := d.waitOperationDelay(ctx); err != nil {
+		return err
+	}
+	req, err := httpx.NewJSONRequest(ctx, http.MethodPost, d.accountBase()+path, nil, body)
+	if err != nil {
+		return domain.Wrap(domain.CodeInternal, err)
+	}
+	httpx.SetHeaders(req, buildSMSAccountHeaders(d.clientID(), deviceID, captchaToken))
+
+	resp, data, err := httpx.Execute(d.client, req, httpx.DefaultReadLimit)
+	if err != nil {
+		return domain.Wrap(domain.CodeDriverError, err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return domain.Errorf(domain.CodeDriverError, "光鸭账户 HTTP %d: %s", resp.StatusCode, httpx.Truncate(data, 300))
+	}
+	if out != nil {
+		if err := json.Unmarshal(data, out); err != nil {
+			return domain.Wrap(domain.CodeDriverError, err)
+		}
+	}
+	return nil
 }
 
 func (d *Driver) apiRequest(ctx context.Context, path string, body map[string]any, out any, allowedCodes ...int) error {

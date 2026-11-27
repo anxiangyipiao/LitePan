@@ -11,6 +11,7 @@ import AppInput from "@/components/base/AppInput.vue";
 import FormField from "@/components/base/FormField.vue";
 import DriverPickerStep from "./DriverPickerStep.vue";
 import QrLoginModal from "./QrLoginModal.vue";
+import SmsLoginModal from "./SmsLoginModal.vue";
 import DynamicForm from "@/components/form/DynamicForm.vue";
 
 const props = defineProps<{ open: boolean; editing: Account | null }>();
@@ -35,7 +36,9 @@ const stepTitle = computed(() =>
   isEdit.value ? "编辑账号" : step.value === 1 ? "选择网盘驱动" : "配置账号信息",
 );
 const supportsQRLogin = computed(() => Boolean(selectedDriver.value?.supports_qr_login));
+const supportsSMSLogin = computed(() => Boolean(selectedDriver.value?.supports_sms_login));
 const qrOpen = ref(false);
+const smsOpen = ref(false);
 
 function parseBooleanSelectValue(f: FieldSchema, raw: unknown) {
   if (f.type !== "select" || !(f.options ?? []).some((o) => o.value === "true" || o.value === "false")) {
@@ -247,8 +250,19 @@ function onQRSuccess(credentials: Record<string, string>) {
   qrOpen.value = false;
 }
 
+function openSMSLogin() {
+  if (!driverType.value) return;
+  smsOpen.value = true;
+}
+
+function onSMSSuccess(credentials: Record<string, string>) {
+  formValues.value = { ...formValues.value, ...credentials };
+  smsOpen.value = false;
+}
+
 function handleClose() {
   qrOpen.value = false;
+  smsOpen.value = false;
   emit("close");
 }
 </script>
@@ -316,6 +330,14 @@ function handleClose() {
           >
             {{ isEdit ? "重新扫码获取" : "扫码获取授权" }}
           </AppButton>
+          <AppButton
+            v-if="supportsSMSLogin"
+            variant="primary"
+            :disabled="submitting"
+            @click="openSMSLogin"
+          >
+            {{ isEdit ? "重新短信登录" : "短信登录" }}
+          </AppButton>
         </div>
         <div class="step-footer__right">
           <AppButton v-if="!isEdit" variant="secondary" @click="goPrevStep">← 上一步</AppButton>
@@ -332,6 +354,13 @@ function handleClose() {
     :driver-type="driverType"
     @success="onQRSuccess"
     @close="qrOpen = false"
+  />
+
+  <SmsLoginModal
+    :open="smsOpen"
+    :driver-type="driverType"
+    @success="onSMSSuccess"
+    @close="smsOpen = false"
   />
 </template>
 
@@ -379,6 +408,9 @@ function handleClose() {
 }
 .step-footer__left {
   flex-shrink: 0;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 .step-footer__right {
   display: flex;

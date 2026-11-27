@@ -39,6 +39,7 @@ export interface DriverInfo {
   card_logo?: string;
   auth_type: string;
   supports_qr_login?: boolean;
+  supports_sms_login?: boolean;
   fields: FieldSchema[];
 }
 

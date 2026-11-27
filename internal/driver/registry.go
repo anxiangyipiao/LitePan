@@ -45,6 +45,7 @@ type DriverInfo struct {
 	UploadConflictPolicies []string      `json:"upload_conflict_policies,omitempty"`
 	AuthType               string        `json:"auth_type"`
 	SupportsQRLogin        bool          `json:"supports_qr_login"`
+	SupportsSMSLogin       bool          `json:"supports_sms_login"`
 	Fields                 []FieldSchema `json:"fields"`
 }
 
@@ -63,6 +64,7 @@ func Register(c Constructor) {
 	d := c()
 	cfg := d.Config()
 	_, supportsQRLogin := d.(QRLoginProvider)
+	_, supportsSMSLogin := d.(SMSLoginProvider)
 	info := DriverInfo{
 		Name:                   cfg.Name,
 		DisplayName:            cfg.DisplayName,
@@ -77,6 +79,7 @@ func Register(c Constructor) {
 		UploadConflictPolicies: append([]string(nil), cfg.UploadConflictPolicies...),
 		AuthType:               string(cfg.AuthType),
 		SupportsQRLogin:        supportsQRLogin,
+		SupportsSMSLogin:       supportsSMSLogin,
 		Fields:                 buildSchema(d.GetAddition()),
 	}
 	regMu.Lock()
