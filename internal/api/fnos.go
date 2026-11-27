@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"litepan/internal/domain"
-	"litepan/internal/fnosproxy"
+	fnosproxy "litepan/internal/proxy/fnos"
 	"litepan/internal/settings"
 )
 

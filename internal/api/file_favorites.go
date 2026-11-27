@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"litepan/internal/domain"
-	"litepan/internal/favorites"
+	favorites "litepan/internal/favorites/file"
 )
 
 type favoriteCrumbDTO struct {

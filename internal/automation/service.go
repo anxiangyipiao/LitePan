@@ -8,7 +8,7 @@ import (
 
 	"litepan/internal/apikey"
 	"litepan/internal/domain"
-	"litepan/internal/embyproxy"
+	embyproxy "litepan/internal/proxy/emby"
 	filesvc "litepan/internal/file"
 	"litepan/internal/mediaorganize"
 	"litepan/internal/strm"

@@ -1,4 +1,4 @@
-package fnosproxy
+package fnos
 
 import (
 	"bytes"

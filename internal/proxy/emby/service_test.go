@@ -1,4 +1,4 @@
-package embyproxy
+package emby
 
 import (
 	"context"

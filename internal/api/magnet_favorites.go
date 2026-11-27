@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"litepan/internal/domain"
-	"litepan/internal/magnetfavorites"
+	magnetfavorites "litepan/internal/favorites/magnet"
 )
 
 type magnetFavoriteDTO struct {

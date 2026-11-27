@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"litepan/internal/favorites"
+	favorites "litepan/internal/favorites/file"
 )
 
 func TestAccountLifecycleDeleteRemovesFavorites(t *testing.T) {

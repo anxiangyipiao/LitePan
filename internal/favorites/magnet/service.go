@@ -1,4 +1,4 @@
-package magnetfavorites
+package magnet
 
 import (
 	"context"

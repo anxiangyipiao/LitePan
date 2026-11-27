@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"litepan/internal/domain"
-	"litepan/internal/embyproxy"
+	embyproxy "litepan/internal/proxy/emby"
 	"litepan/internal/settings"
 )
 

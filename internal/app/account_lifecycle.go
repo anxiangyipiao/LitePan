@@ -6,7 +6,7 @@ import (
 
 	"litepan/internal/cacheretention"
 	"litepan/internal/domain"
-	"litepan/internal/favorites"
+	favorites "litepan/internal/favorites/file"
 	"litepan/internal/fusemount"
 	"litepan/internal/fusereadcache"
 	"litepan/internal/mediaorganize"
