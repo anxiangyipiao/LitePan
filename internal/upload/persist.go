@@ -60,14 +60,14 @@ func (m *Manager) restoreTasks() {
 		}
 		if uploadNeedsLocalFile(st.Status) {
 			if st.localPath == "" {
-				st.Status = StatusFailed
-				st.Message = "上传失败"
-				st.Error = "本地临时文件不存在，无法继续上传"
+				st.Status = StatusPaused
+				st.Message = "本地临时文件不存在，可重新选择文件上传"
+				st.Error = "本地临时文件不存在（needs_reupload），请重新选择文件"
 				changed = true
 			} else if _, err := os.Stat(st.localPath); err != nil {
-				st.Status = StatusFailed
-				st.Message = "上传失败"
-				st.Error = "本地临时文件不存在，无法继续上传"
+				st.Status = StatusPaused
+				st.Message = "本地临时文件不存在，可重新选择文件上传"
+				st.Error = "本地临时文件不存在（needs_reupload），请重新选择文件"
 				changed = true
 			}
 		}

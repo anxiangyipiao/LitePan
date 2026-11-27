@@ -10,7 +10,8 @@ import (
 
 const (
 	TempCleanupInterval = time.Hour
-	TempMaxAge          = 24 * time.Hour
+	// TempMaxAge 延长到 72h：暂停任务的临时文件不应被清掉，只清终态任务残留。
+	TempMaxAge = 72 * time.Hour
 )
 
 func TempDir(dataDir string) string {

@@ -117,6 +117,36 @@ func (m *Manager) Resume(ctx context.Context, taskID string) (*Task, bool) {
 	return task, true
 }
 
+// ReattachLocalPath 给缺文件的暂停任务重新绑定本地路径（needs_reupload 恢复入口）。
+func (m *Manager) ReattachLocalPath(_ context.Context, taskID, localPath, fileName string, totalBytes int64) (*Task, bool) {
+	m.mu.Lock()
+	st, ok := m.tasks[taskID]
+	if !ok {
+		m.mu.Unlock()
+		return nil, false
+	}
+	st.localPath = localPath
+	if fileName != "" {
+		st.FileName = fileName
+	}
+	if totalBytes > 0 {
+		st.TotalBytes = totalBytes
+	}
+	st.UploadedBytes = 0
+	st.Progress = 0
+	st.resumeData = nil
+	st.Status = StatusPaused
+	st.Message = "已重新选择文件，可继续上传"
+	st.Error = ""
+	st.UpdatedAt = unixFloat(time.Now())
+	snap := st
+	task := m.snapshot(st)
+	m.mu.Unlock()
+	m.persistTask(snap)
+	m.broadcast()
+	return task, true
+}
+
 func snapshotCopy(st *taskState) *Task {
 	t := st.Task
 	return &t

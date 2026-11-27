@@ -8,7 +8,8 @@ import (
 )
 
 const (
-	progressInterval = 250 * time.Millisecond
+	// progressInterval 进度广播节流：250ms 高频广播在千级队列下是 SSE 风暴源，提到 500ms。
+	progressInterval = 500 * time.Millisecond
 	defaultLimit     = 3
 )
 

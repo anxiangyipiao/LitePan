@@ -426,15 +426,17 @@ func (s *Service) sweepExpired() {
 	now := time.Now()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// 从链表尾部（最旧）向前遍历，遇到未过期就停止
-	for el := s.ll.Back(); el != nil; {
+	// 全量扫描：命中即 MoveToFront 会把过期条目顶到前面，遇活即停会漏清。
+	// 扫描最老 500 条，兼顾成本与覆盖。
+	scanned := 0
+	for el := s.ll.Back(); el != nil && scanned < 500; {
 		prev := el.Prev()
 		en := el.Value.(*entry)
-		if en.expiresAt.IsZero() || now.Before(en.expiresAt) {
-			break
+		if !en.expiresAt.IsZero() && !now.Before(en.expiresAt) {
+			s.removeElement(el)
+			s.expirations.Add(1)
 		}
-		s.removeElement(el)
-		s.expirations.Add(1)
 		el = prev
+		scanned++
 	}
 }

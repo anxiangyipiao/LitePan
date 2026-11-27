@@ -60,9 +60,24 @@ func FileInfoKey(accountID int64, fileID string) string {
 	return prefixFileInfo + sep + strconv.FormatInt(accountID, 10) + sep + fileID
 }
 
-// DownloadURLKey 下载直链缓存键（含 UA，兼容 NDM/Emby 分 UA 链）。
+// DownloadURLKey 下载直链缓存键（UA 已归一，避免版本字符串爆炸）。
 func DownloadURLKey(accountID int64, fileID, ua string) string {
-	return prefixDownloadURL + sep + strconv.FormatInt(accountID, 10) + sep + fileID + sep + ua
+	return prefixDownloadURL + sep + strconv.FormatInt(accountID, 10) + sep + fileID + sep + NormalizePlaybackUA(ua)
+}
+
+// NormalizePlaybackUA 把播放 UA 归一到 4 桶，避免每个版本各成 key 污染缓存。
+func NormalizePlaybackUA(ua string) string {
+	lower := strings.ToLower(strings.TrimSpace(ua))
+	switch {
+	case strings.Contains(lower, "emby"):
+		return "emby"
+	case strings.Contains(lower, "infuse"):
+		return "infuse"
+	case strings.Contains(lower, "ndm"):
+		return "ndm"
+	default:
+		return "default"
+	}
 }
 
 // DownloadURLPrefix 某文件全部 UA 变体的键前缀，写操作失效时用 InvalidatePrefix。

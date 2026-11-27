@@ -96,7 +96,9 @@ func TestWriteRedirectWebDAVRangeDisablesCaching(t *testing.T) {
 
 	response := recorder.Result()
 	assertDynamicRedirect(t, response)
-	if got := response.Header.Get("Content-Range"); got != "bytes 10-19/100" {
+	// WebDAV Range 不再 302 带 Content-Range（多数播放器忽略后从 0 重拉），
+	// 调用方应选 ActionStream 走代理，此处只断言纯 302。
+	if got := response.Header.Get("Content-Range"); got != "" {
 		t.Fatalf("Content-Range = %q", got)
 	}
 }

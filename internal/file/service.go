@@ -45,11 +45,11 @@ type Service struct {
 	// lookupMemo 目录 name→item 索引，key=DirKey(accountID, parentID)。
 	// FUSE Lookup 等按名查找复用索引，避免每请求全量线性扫描；
 	// 写操作失效目录缓存时同步失效（见 invalidateLookupIndexes）。
-	lookupMemo *ttlcache.Cache[string, map[string]domain.FileItem]
+	lookupMemo *ttlcache.Cache[string, lookupIndex]
 }
 
 func NewService(exec *driverexec.Executor, c *cache.Service, accounts domain.AccountRepository, bus *eventbus.Bus, set *settings.Service, listHits *cache.HitTracker) *Service {
-	return &Service{exec: exec, cache: c, accounts: accounts, bus: bus, settings: set, listHits: listHits, log: slog.Default(), ttlMemo: ttlcache.New[int64, accountTTLInfo](60*time.Second, 512), lookupMemo: ttlcache.New[string, map[string]domain.FileItem](30*time.Second, 1024)}
+	return &Service{exec: exec, cache: c, accounts: accounts, bus: bus, settings: set, listHits: listHits, log: slog.Default(), ttlMemo: ttlcache.New[int64, accountTTLInfo](60*time.Second, 512), lookupMemo: ttlcache.New[string, lookupIndex](30*time.Second, 1024)}
 }
 
 // SetLogger 装配期注入 file_op 模块 logger；不调用则回落 slog.Default。
@@ -123,10 +123,20 @@ func (s *Service) listFromDriver(ctx context.Context, accountID int64, parentID 
 	return items, err
 }
 
-// WarmAccount 挂载/联调前预热账号：强制刷新根目录列表，初始化驱动实例并触发 OAuth 被动续期。
-func (s *Service) WarmAccount(ctx context.Context, accountID int64) error {
-	_, err := s.List(ctx, accountID, "", true)
-	return err
+// WarmAccount 挂载/联调前预热账号：强制刷新根目录及热点子目录列表。
+func (s *Service) WarmAccount(ctx context.Context, accountID int64, paths ...string) error {
+	if _, err := s.List(ctx, accountID, "", true); err != nil {
+		return err
+	}
+	for _, p := range paths {
+		if strings.TrimSpace(p) == "" {
+			continue
+		}
+		if _, err := s.List(ctx, accountID, p, true); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Info 获取单文件信息：驱动未实现该能力时按 NOT_IMPLEMENT 降级。
@@ -158,26 +168,61 @@ func (s *Service) Info(ctx context.Context, accountID int64, fileID string) (*do
 	return &item, nil
 }
 
+// InfoFromParent 先扫父目录缓存再 RPC，Emby/刮削等批量查详情时省一次驱动调用。
+func (s *Service) InfoFromParent(ctx context.Context, accountID int64, parentID, fileID string) (*domain.FileItem, error) {
+	if s.cache != nil {
+		if ttl := s.dirTTL(ctx, accountID); ttl > 0 {
+			if items, err := s.List(ctx, accountID, parentID, false); err == nil {
+				for _, it := range items {
+					if it.ID == fileID {
+						got := it
+						return &got, nil
+					}
+				}
+			}
+		}
+	}
+	return s.Info(ctx, accountID, fileID)
+}
+
 // Lookup 在父目录内按名称查子项。目录列表命中缓存时复用预建 name→item 索引，
-// 避免 FUSE Lookup 等高频路径对每个名称全量线性扫描。
+// 索引带 revision（长度 + 首尾 ModTime），同长度改名不会复用脏索引。
 func (s *Service) Lookup(ctx context.Context, accountID int64, parentID, name string) (*domain.FileItem, error) {
 	items, err := s.List(ctx, accountID, parentID, false)
 	if err != nil {
 		return nil, err
 	}
 	key := cache.DirKey(accountID, parentID)
-	idx, ok := s.lookupMemo.Get(key)
-	if !ok || len(idx) != len(items) {
-		idx = make(map[string]domain.FileItem, len(items))
-		for _, it := range items {
-			idx[it.Name] = it
+	wantRev := lookupRevision(items)
+	if revIdx, ok := s.lookupMemo.Get(key); ok && revIdx.rev == wantRev {
+		if it, ok := revIdx.items[name]; ok {
+			return &it, nil
 		}
-		s.lookupMemo.Set(key, idx)
 	}
+	idx := make(map[string]domain.FileItem, len(items))
+	for _, it := range items {
+		idx[it.Name] = it
+	}
+	s.lookupMemo.Set(key, lookupIndex{rev: wantRev, items: idx})
 	if it, ok := idx[name]; ok {
 		return &it, nil
 	}
 	return nil, domain.Errorf(domain.CodeNotFound, "文件不存在: %s", name)
+}
+
+// lookupRevision 用长度 + 首尾 ModTime 拼索引版本，同长度改名即失效。
+func lookupRevision(items []domain.FileItem) string {
+	if len(items) == 0 {
+		return "0"
+	}
+	first := items[0].ModTime.Unix()
+	last := items[len(items)-1].ModTime.Unix()
+	return strconv.Itoa(len(items)) + ":" + strconv.FormatInt(first, 10) + ":" + strconv.FormatInt(last, 10)
+}
+
+type lookupIndex struct {
+	rev   string
+	items map[string]domain.FileItem
 }
 
 // invalidateLookupIndexes 失效受影响目录的 name→item 索引，与目录缓存失效同步。

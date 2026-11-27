@@ -314,9 +314,14 @@ func (s *Service) AddTorrent(ctx context.Context, p AddTorrentParams) (*Task, er
 
 func (s *Service) List(ctx context.Context, accountID int64, refresh bool) ([]Task, error) {
 	if refresh {
-		if err := s.Refresh(ctx, accountID, false); err != nil {
-			s.log.Warn("刷新离线下载任务失败", "account_id", accountID, "err", err)
-		}
+		// 异步刷新：后台并行刷各账号，UI 直接返回缓存不再同步等待。
+		go func() {
+			bg, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			if err := s.Refresh(bg, accountID, false); err != nil {
+				s.log.Warn("刷新离线下载任务失败", "account_id", accountID, "err", err)
+			}
+		}()
 	}
 	s.mu.Lock()
 	out := make([]Task, 0, len(s.tasks))
@@ -357,28 +362,37 @@ func (s *Service) Refresh(ctx context.Context, accountID int64, force bool) erro
 	s.mu.Unlock()
 
 	var firstErr error
+	var errMu sync.Mutex
+	var wg sync.WaitGroup
 	for id, refs := range groups {
-		var updates []driver.OfflineTaskUpdate
-		err := s.exec.Run(ctx, id, func(drv driver.Driver) error {
-			d, err := driverexec.Require[driver.OfflineTaskRefresher](drv)
+		wg.Add(1)
+		go func(id int64, refs []driver.OfflineTaskRef) {
+			defer wg.Done()
+			var updates []driver.OfflineTaskUpdate
+			err := s.exec.Run(ctx, id, func(drv driver.Driver) error {
+				d, err := driverexec.Require[driver.OfflineTaskRefresher](drv)
+				if err != nil {
+					return err
+				}
+				got, err := d.RefreshOfflineTasks(ctx, refs)
+				if err != nil {
+					return err
+				}
+				updates = got
+				return nil
+			})
 			if err != nil {
-				return err
+				errMu.Lock()
+				if firstErr == nil {
+					firstErr = err
+				}
+				errMu.Unlock()
+				return
 			}
-			got, err := d.RefreshOfflineTasks(ctx, refs)
-			if err != nil {
-				return err
-			}
-			updates = got
-			return nil
-		})
-		if err != nil {
-			if firstErr == nil {
-				firstErr = err
-			}
-			continue
-		}
-		s.applyUpdates(id, updates)
+			s.applyUpdates(id, updates)
+		}(id, refs)
 	}
+	wg.Wait()
 	return firstErr
 }
 

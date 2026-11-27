@@ -116,11 +116,12 @@ func (h *httpSeeker) fetchChunk(off int64) error {
 	if h.size > 0 && end >= h.size {
 		end = h.size - 1
 	}
-	buf := growBuffer{b: make([]byte, 0, h.partSize)}
-	if err := h.svc.pipeUpstreamRange(h.ctx, &buf, h.lh, off, end); err != nil {
+	want := end - off + 1
+	buf := make([]byte, want)
+	if err := h.svc.pipeUpstreamRangeTo(h.ctx, buf, h.lh, off, end); err != nil {
 		return err
 	}
-	h.chunk = buf.Bytes()
+	h.chunk = buf
 	h.chunkOff = off
 	if len(h.chunk) == 0 {
 		return io.EOF

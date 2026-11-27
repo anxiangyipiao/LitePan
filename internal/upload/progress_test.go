@@ -72,7 +72,7 @@ func TestUpdateProgressMonotonic(t *testing.T) {
 func TestShouldEmitProgressByTime(t *testing.T) {
 	base := time.Now()
 	st := &taskState{
-		lastEmit:     base.Add(-300 * time.Millisecond),
+		lastEmit:     base.Add(-600 * time.Millisecond),
 		lastProgress: 10,
 		lastMessage:  "uploading",
 		Task:         Task{UploadedBytes: 1000},

@@ -69,6 +69,10 @@ func (s *Service) streamUpstreamBody(ctx context.Context, w io.Writer, lh *linkH
 	if concurrency <= 1 {
 		return s.streamUpstreamSpan(ctx, w, lh, start, end, partSize)
 	}
+	// 上限 4：8 并发 × 8MB 常驻堆上太高，2MB 分片下 4 并发足够跑满带宽。
+	if concurrency > 4 {
+		concurrency = 4
+	}
 	if concurrency > maximumRangeConcurrency {
 		concurrency = maximumRangeConcurrency
 	}
@@ -98,7 +102,8 @@ func (s *Service) streamUpstreamSpan(ctx context.Context, w io.Writer, lh *linkH
 func (s *Service) streamUpstreamSpanParallel(ctx context.Context, w io.Writer, lh *linkHolder, start, end, partSize int64, concurrency int) error {
 	type result struct {
 		index int
-		data  []byte
+		bufp  *[]byte
+		n     int
 		err   error
 	}
 
@@ -117,13 +122,18 @@ func (s *Service) streamUpstreamSpanParallel(ctx context.Context, w io.Writer, l
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			// 按块大小预分配，避免 growBuffer 从 nil 反复扩容搬移。
+			// 池化 buffer，避免每分片 make(0, 8MB) 常驻堆上。
 			partLen := partEnd - partStart + 1
-			buf := growBuffer{b: make([]byte, 0, partLen)}
-			err := s.pipeUpstreamRange(workerCtx, &buf, lh, partStart, partEnd)
+			bufp := partBufPool.Get().(*[]byte)
+			if int64(cap(*bufp)) < partLen {
+				*bufp = make([]byte, partLen)
+			}
+			buf := (*bufp)[:partLen]
+			err := s.pipeUpstreamRangeTo(workerCtx, buf, lh, partStart, partEnd)
 			select {
-			case results <- result{index: index, data: buf.Bytes(), err: err}:
+			case results <- result{index: index, bufp: bufp, n: int(partLen), err: err}:
 			case <-workerCtx.Done():
+				partBufPool.Put(bufp)
 			}
 		}()
 	}
@@ -171,10 +181,12 @@ func (s *Service) streamUpstreamSpanParallel(ctx context.Context, w io.Writer, l
 			if !ok {
 				break
 			}
-			if err := writeAll(w, ready.data); err != nil {
+			if err := writeAll(w, (*ready.bufp)[:ready.n]); err != nil {
+				partBufPool.Put(ready.bufp)
 				waitWorkers()
 				return err
 			}
+			partBufPool.Put(ready.bufp)
 			delete(pending, nextWrite)
 			nextWrite++
 			for nextLaunch < partCount && nextLaunch-nextWrite < concurrency {
@@ -204,76 +216,95 @@ func writeAll(w io.Writer, data []byte) error {
 }
 
 func (s *Service) pipeUpstreamRange(ctx context.Context, w io.Writer, lh *linkHolder, start, end int64) error {
+	want := end - start + 1
+	resp, err := s.fetchRange(ctx, lh, start, end)
+	if err != nil {
+		return err
+	}
+	bufp := copyBufPool.Get().(*[]byte)
+	written, err := io.CopyBuffer(w, io.LimitReader(resp.Body, want), *bufp)
+	copyBufPool.Put(bufp)
+	if err != nil {
+		resp.Body.Close()
+		return err
+	}
+	if written == want {
+		var extra [1]byte
+		n, extraErr := resp.Body.Read(extra[:])
+		resp.Body.Close()
+		if n > 0 {
+			return domain.Errorf(domain.CodeDriverError, "上游未按 Range 返回数据")
+		}
+		if extraErr != nil && extraErr != io.EOF {
+			return extraErr
+		}
+		return nil
+	}
+	resp.Body.Close()
+	return domain.Errorf(domain.CodeDriverError, "上游 Range 数据不完整：收到 %d，期望 %d", written, want)
+}
+
+// pipeUpstreamRangeTo 把 [start,end] 精确写入定长 buf，用于并行分片的池化 buffer。
+func (s *Service) pipeUpstreamRangeTo(ctx context.Context, buf []byte, lh *linkHolder, start, end int64) error {
+	want := end - start + 1
+	if int64(len(buf)) < want {
+		return domain.Errorf(domain.CodeDriverError, "分片 buffer 不足")
+	}
+	resp, err := s.fetchRange(ctx, lh, start, end)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if _, err := io.ReadFull(io.LimitReader(resp.Body, want), buf[:want]); err != nil {
+		return domain.Wrap(domain.CodeDriverError, err)
+	}
+	return nil
+}
+
+// fetchRange 统一 Range 请求：401/403 刷新一次 + 206/200 校验，返回可读 body。
+func (s *Service) fetchRange(ctx context.Context, lh *linkHolder, start, end int64) (*http.Response, error) {
 	link := lh.snapshot()
+	want := end - start + 1
 	for try := 0; try < 2; try++ {
 		resp, err := s.doRangeRequest(ctx, lh.accountID, link, start, end)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 			resp.Body.Close()
 			newLink, refreshed, rerr := lh.refreshAfterFailure(ctx, link)
 			if rerr != nil {
-				return rerr
+				return nil, rerr
 			}
 			if !refreshed {
-				return domain.Errorf(domain.CodeDriverError, "上游认证失败")
+				return nil, domain.Errorf(domain.CodeDriverError, "上游认证失败")
 			}
 			link = newLink
 			continue
 		}
-		want := end - start + 1
 		validFullResponse := resp.StatusCode == http.StatusOK && start == 0 && resp.ContentLength == want
-		if resp.StatusCode != http.StatusPartialContent && !validFullResponse {
-			resp.Body.Close()
-			return domain.Errorf(domain.CodeDriverError, "上游 Range 返回 %d", resp.StatusCode)
-		}
-		bufp := copyBufPool.Get().(*[]byte)
-		written, err := io.CopyBuffer(w, io.LimitReader(resp.Body, want), *bufp)
-		copyBufPool.Put(bufp)
-		if err != nil {
-			resp.Body.Close()
-			return err
-		}
-		if written == want {
-			var extra [1]byte
-			n, extraErr := resp.Body.Read(extra[:])
-			resp.Body.Close()
-			if n > 0 {
-				return domain.Errorf(domain.CodeDriverError, "上游未按 Range 返回数据")
-			}
-			if extraErr != nil && extraErr != io.EOF {
-				return extraErr
-			}
-			return nil
+		if resp.StatusCode == http.StatusPartialContent || validFullResponse {
+			return resp, nil
 		}
 		resp.Body.Close()
-		if written == 0 && try == 0 {
+		if try == 0 {
 			newLink, refreshed, rerr := lh.refreshAfterFailure(ctx, link)
-			if rerr != nil {
-				return rerr
+			if rerr == nil && refreshed {
+				link = newLink
+				continue
 			}
-			if !refreshed {
-				return domain.Errorf(domain.CodeDriverError, "上游返回空内容")
-			}
-			link = newLink
-			continue
 		}
-		return domain.Errorf(domain.CodeDriverError, "上游 Range 数据不完整：收到 %d，期望 %d", written, want)
+		return nil, domain.Errorf(domain.CodeDriverError, "上游 Range 返回 %d", resp.StatusCode)
 	}
-	return domain.Errorf(domain.CodeDriverError, "上游 Range 数据不完整")
+	return nil, domain.Errorf(domain.CodeDriverError, "上游 Range 数据不完整")
 }
 
-type growBuffer struct {
-	b []byte
+var partBufPool = sync.Pool{
+	New: func() any {
+		b := make([]byte, streamingPartSize)
+		return &b
+	},
 }
-
-func (g *growBuffer) Write(p []byte) (int, error) {
-	g.b = append(g.b, p...)
-	return len(p), nil
-}
-
-func (g *growBuffer) Bytes() []byte { return g.b }
 
 func (s *Service) probeSizeViaRange0(ctx context.Context, lh *linkHolder) (int64, error) {
 	resp, err := s.doRangeRequest(ctx, lh.accountID, lh.snapshot(), 0, 0)
@@ -382,7 +413,11 @@ func (s *Service) passthrough(w http.ResponseWriter, r *http.Request, req Reques
 					out.Header.Set(k, v)
 				}
 			}
+			// 不把客户端认证头透传给上游 CDN。
 			out.Header.Del("Host")
+			out.Header.Del("Authorization")
+			out.Header.Del("Cookie")
+			out.Header.Del("X-Admin-Token")
 		},
 	}
 	proxy.ServeHTTP(w, r)
