@@ -89,6 +89,10 @@ const {
   tmdb_language: "zh-CN",
   api_request_interval_ms: 300,
   tmdb_request_interval_ms: 250,
+  tmdb_image_cache_hours: 168,
+  tmdb_list_cache_hours: 1,
+  tmdb_search_cache_hours: 1,
+  tmdb_detail_cache_hours: 24,
   file_extensions: "",
   metadata_extensions: "",
   media_tag_order: "",
@@ -339,7 +343,10 @@ defineExpose(
     <template v-else>
       <SettingsCard title="代理设置" :accent="ORGANIZE_SETTINGS_ACCENT">
         <template #head-aside>
-          <TmdbHostsHelpTip />
+          <div class="mo-settings-aside">
+            <p class="mo-settings-tip">刮削、目录整理、影视海报墙共用此配置；修改后全局生效。</p>
+            <TmdbHostsHelpTip />
+          </div>
         </template>
         <SettingsRow :show-changed-badge="true" :changed="isFieldChanged('proxy_enabled')">
           <template #info>
@@ -385,6 +392,9 @@ defineExpose(
       </SettingsCard>
 
       <SettingsCard title="TMDB 设置" :accent="ORGANIZE_SETTINGS_ACCENT">
+        <template #head-aside>
+          <p class="mo-settings-tip">刮削、目录整理、影视海报墙共用此配置；修改后全局生效。</p>
+        </template>
         <template #head-actions>
           <AppButton type="button" variant="secondary" size="sm" :disabled="tmdbTesting" @click="testTmdb">
             {{ tmdbTesting ? "测试中…" : "测试连通性" }}
@@ -406,6 +416,42 @@ defineExpose(
           </template>
           <template #control>
             <AppSelect v-model="settings.tmdb_language" :options="tmdbLanguageOptions" />
+          </template>
+        </SettingsRow>
+
+        <SettingsRow :show-changed-badge="true" :changed="isFieldChanged('tmdb_image_cache_hours')">
+          <template #info>
+            <div class="settings-row__label"><span>TMDB 图片缓存（小时）</span></div>
+          </template>
+          <template #control>
+            <AppInput v-model="settings.tmdb_image_cache_hours" type="number" min="0" max="2160" />
+          </template>
+        </SettingsRow>
+
+        <SettingsRow :show-changed-badge="true" :changed="isFieldChanged('tmdb_list_cache_hours')">
+          <template #info>
+            <div class="settings-row__label"><span>TMDB 榜单缓存（小时）</span></div>
+          </template>
+          <template #control>
+            <AppInput v-model="settings.tmdb_list_cache_hours" type="number" min="0" max="2160" />
+          </template>
+        </SettingsRow>
+
+        <SettingsRow :show-changed-badge="true" :changed="isFieldChanged('tmdb_search_cache_hours')">
+          <template #info>
+            <div class="settings-row__label"><span>TMDB 搜索缓存（小时）</span></div>
+          </template>
+          <template #control>
+            <AppInput v-model="settings.tmdb_search_cache_hours" type="number" min="0" max="2160" />
+          </template>
+        </SettingsRow>
+
+        <SettingsRow :show-changed-badge="true" :changed="isFieldChanged('tmdb_detail_cache_hours')">
+          <template #info>
+            <div class="settings-row__label"><span>TMDB 详情缓存（小时）</span></div>
+          </template>
+          <template #control>
+            <AppInput v-model="settings.tmdb_detail_cache_hours" type="number" min="0" max="2160" />
           </template>
         </SettingsRow>
       </SettingsCard>
@@ -584,6 +630,21 @@ defineExpose(
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.mo-settings-aside {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mo-settings-tip {
+  margin: 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .mo-settings__card-head {

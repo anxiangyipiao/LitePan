@@ -108,8 +108,6 @@ type Spec struct {
 	Options     []Option // 仅 TypeSelect
 	Sensitive   bool
 	Hidden      bool
-	// normalize 对字符串值做规范化/兜底（如 OAuth 地址校验），nil 表示不处理。
-	normalize func(string) string
 }
 
 // Category 是设置分组，用于后台分区展示。
@@ -126,7 +124,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyCacheEnabled,
 			Type:        TypeBool,
-			Category:    "performance",
+			Category:    "cache",
 			Label:       "启用元数据缓存",
 			Description: "关闭后所有目录列表都直连网盘，不走缓存。",
 			Default:     "true",
@@ -134,7 +132,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyCacheTTL,
 			Type:        TypeInt,
-			Category:    "performance",
+			Category:    "cache",
 			Label:       "全局缓存时间",
 			Description: "缓存过期时间",
 			Default:     "30",
@@ -145,7 +143,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyCacheMaxItems,
 			Type:        TypeInt,
-			Category:    "performance",
+			Category:    "cache",
 			Label:       "缓存条目上限",
 			Description: "元数据缓存最多保留的条目数，超出按 LRU 淘汰。",
 			Default:     "10000",
@@ -156,7 +154,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyCacheMemoryLimitMB,
 			Type:        TypeInt,
-			Category:    "performance",
+			Category:    "cache",
 			Label:       "缓存内存上限",
 			Description: "元数据缓存的字节软上限，接近上限触发分级淘汰。",
 			Default:     "128",
@@ -167,7 +165,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyCachePersistenceEnabled,
 			Type:        TypeBool,
-			Category:    "performance",
+			Category:    "cache",
 			Label:       "启用缓存持久化",
 			Description: "定时将未过期元数据缓存写入磁盘，重启后恢复。",
 			Default:     "true",
@@ -175,7 +173,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyCachePersistenceIntervalMin,
 			Type:        TypeInt,
-			Category:    "performance",
+			Category:    "cache",
 			Label:       "持久化快照间隔",
 			Description: "缓存写入磁盘的间隔，修改后立即生效。",
 			Default:     "10",
@@ -197,7 +195,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyWebDAVCacheEnabled,
 			Type:        TypeBool,
-			Category:    "performance",
+			Category:    "cache",
 			Label:       "WebDAV 路径与 PROPFIND 缓存",
 			Description: "开启后缓存 WebDAV 路径解析与 PROPFIND 响应，减少客户端列目录时的网盘 API 调用。",
 			Default:     "true",
@@ -205,7 +203,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyFuseReadCacheEnabled,
 			Type:        TypeBool,
-			Category:    "performance",
+			Category:    "cache",
 			Label:       "FUSE 读缓存",
 			Description: "开启后 FUSE 读取过的文件块会写入本地磁盘，与元数据缓存无关。在「文件共享 → 本地挂载」页配置。",
 			Default:     "false",
@@ -213,7 +211,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyFuseReadCacheMaxGB,
 			Type:        TypeInt,
-			Category:    "performance",
+			Category:    "cache",
 			Label:       "FUSE 读缓存容量上限",
 			Description: "磁盘块缓存最大占用，在「文件共享 → 本地挂载」页配置。",
 			Default:     "10",
@@ -224,7 +222,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyFuseReadCacheRetentionDays,
 			Type:        TypeInt,
-			Category:    "performance",
+			Category:    "cache",
 			Label:       "FUSE 读缓存保留天数",
 			Description: "超过该天数的缓存块会被删除，在「文件共享 → 本地挂载」页配置。",
 			Default:     "7",
@@ -235,7 +233,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyFuseReadCacheEvictionPolicy,
 			Type:        TypeSelect,
-			Category:    "performance",
+			Category:    "cache",
 			Label:       "FUSE 读缓存淘汰策略",
 			Description: "容量满时的淘汰方式，在「文件共享 → 本地挂载」页配置。",
 			Default:     "lru",
@@ -371,7 +369,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyEmbyEnabled,
 			Type:        TypeBool,
-			Category:    "emby",
+			Category:    "proxy",
 			Label:       "启用 Emby 反代",
 			Description: "开启后且填写反代端口时，LitePan 会启动 Emby 反代服务；不填端口时仅保存 Emby 连接配置。",
 			Default:     "false",
@@ -379,7 +377,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyEmbyURL,
 			Type:        TypeString,
-			Category:    "emby",
+			Category:    "proxy",
 			Label:       "Emby 地址",
 			Description: "用于 Emby 反代与后续自动化刷库，例如 http://192.168.1.10:8096。",
 			Default:     "",
@@ -387,7 +385,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyEmbyAPIKey,
 			Type:        TypeString,
-			Category:    "emby",
+			Category:    "proxy",
 			Label:       "Emby API Key",
 			Description: "用于访问 Emby 管理 API。返回后台时会脱敏显示。",
 			Default:     "",
@@ -396,15 +394,15 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyEmbyProxyPort,
 			Type:        TypeString,
-			Category:    "emby",
-			Label:       "反代端口",
+			Category:    "proxy",
+			Label:       "Emby 反代端口",
 			Description: "可留空。填写并启用后，LitePan 会在该端口启动 Emby 反代服务。",
 			Default:     "",
 		},
 		{
 			Key:         KeyFnosEnabled,
 			Type:        TypeBool,
-			Category:    "fnos",
+			Category:    "proxy",
 			Label:       "启用飞牛影视反代",
 			Description: "开启后且填写反代端口时，LitePan 会启动飞牛影视反代服务。",
 			Default:     "false",
@@ -412,7 +410,7 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyFnosURL,
 			Type:        TypeString,
-			Category:    "fnos",
+			Category:    "proxy",
 			Label:       "飞牛影视地址",
 			Description: "飞牛影视服务地址，默认端口 8005，例如 http://192.168.1.10:8005。",
 			Default:     "",
@@ -420,15 +418,15 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyFnosProxyPort,
 			Type:        TypeString,
-			Category:    "fnos",
-			Label:       "反代端口",
+			Category:    "proxy",
+			Label:       "飞牛反代端口",
 			Description: "可留空。填写并启用后，LitePan 会在该端口启动飞牛影视反代服务。",
 			Default:     "",
 		},
 		{
 			Key:         KeyFnosStrmPathMaps,
 			Type:        TypeString,
-			Category:    "fnos",
+			Category:    "proxy",
 			Label:       "飞牛 STRM 目录",
 			Description: "填写 Docker 中映射到 /app/strm 的左边路径。例：/vol1/.../LitePanGO:/app/strm → 填 /vol1/.../LitePanGO。两边相同可留空。",
 			Default:     "",
@@ -498,11 +496,16 @@ func defaultSpecs() []Spec {
 		},
 		{
 			Key:         KeyStrmConflictPolicy,
-			Type:        TypeString,
+			Type:        TypeSelect,
 			Category:    "strm",
 			Label:       "同名冲突策略",
-			Description: "同目录同名不同后缀时保留哪一个：size_desc / size_asc / name_asc。",
+			Description: "同目录同名不同后缀时保留哪一个。",
 			Default:     "size_desc",
+			Options: []Option{
+				{Value: "size_desc", Label: "保留体积最大"},
+				{Value: "size_asc", Label: "保留体积最小"},
+				{Value: "name_asc", Label: "按文件名排序保留"},
+			},
 		},
 		{
 			Key:         KeyStrmTaskConcurrency,
@@ -556,11 +559,15 @@ func defaultSpecs() []Spec {
 		},
 		{
 			Key:         KeyStrmScrapeWriteMode,
-			Type:        TypeString,
+			Type:        TypeSelect,
 			Category:    "strm",
 			Label:       "STRM 刮削写入策略",
 			Description: "missing_only=仅补缺；overwrite=覆盖已有 nfo/海报。",
 			Default:     "missing_only",
+			Options: []Option{
+				{Value: "missing_only", Label: "仅补缺"},
+				{Value: "overwrite", Label: "覆盖已有"},
+			},
 		},
 		{
 			Key:         KeyStrmScrapeSource,
@@ -585,24 +592,25 @@ func defaultSpecs() []Spec {
 		{
 			Key:         KeyMediaLibraryRoots,
 			Type:        TypeString,
-			Category:    "strm",
+			Category:    "system",
 			Label:       "影视库根目录（JSON）",
-			Description: "影视模式读取的刮削输出根目录列表，JSON 数组 [{id,name,path}]。建议在影视页「配置库」里维护，此处一般无需手填。",
+			Description: "影视模式读取的刮削输出根目录列表，JSON 数组 [{id,name,path}]。请在影视页「配置库」里维护，此处只读不建议手填。",
 			Default:     "[]",
+			Hidden:      true,
 		},
 		{
 			Key:         KeyMOProxyEnabled,
 			Type:        TypeBool,
 			Category:    "media_organize",
-			Label:       "启用代理",
-			Description: "TMDB 请求经代理出站。",
+			Label:       "TMDB 启用代理",
+			Description: "TMDB 请求经代理出站。刮削、目录整理、影视海报墙共用此配置；修改后全局生效。",
 			Default:     "false",
 		},
 		{
 			Key:         KeyMOProxyURL,
 			Type:        TypeString,
 			Category:    "media_organize",
-			Label:       "代理地址",
+			Label:       "TMDB 代理地址",
 			Description: "HTTP/HTTPS 代理地址，例如 http://127.0.0.1:7890。",
 			Default:     "",
 		},
@@ -610,7 +618,7 @@ func defaultSpecs() []Spec {
 			Key:         KeyMOProxyUsername,
 			Type:        TypeString,
 			Category:    "media_organize",
-			Label:       "代理用户名",
+			Label:       "TMDB 代理用户名",
 			Description: "代理认证用户名，无认证可留空。",
 			Default:     "",
 		},
@@ -618,7 +626,7 @@ func defaultSpecs() []Spec {
 			Key:         KeyMOProxyPassword,
 			Type:        TypeString,
 			Category:    "media_organize",
-			Label:       "代理密码",
+			Label:       "TMDB 代理密码",
 			Description: "代理认证密码。",
 			Default:     "",
 			Sensitive:   true,
@@ -644,8 +652,8 @@ func defaultSpecs() []Spec {
 			Key:         KeyMOAPIRequestIntervalMS,
 			Type:        TypeInt,
 			Category:    "media_organize",
-			Label:       "API 额外补偿间隔",
-			Description: "网盘 API 请求之间的额外等待时间。",
+			Label:       "网盘请求补偿间隔",
+			Description: "网盘 API 请求之间的额外等待时间，用于目录整理时降低限流。与 TMDB 请求间隔是两个独立配置。",
 			Default:     "300",
 			Unit:        "毫秒",
 			Min:         intp(50),
@@ -764,6 +772,8 @@ func categories() []Category {
 	return []Category{
 		{ID: "system", Label: "系统设置"},
 		{ID: "performance", Label: "性能设置"},
+		{ID: "cache", Label: "缓存设置"},
+		{ID: "proxy", Label: "反代工具"},
 		{ID: "strm", Label: "STRM 设置"},
 		{ID: "media_organize", Label: "媒体整理设置"},
 		{ID: "rss", Label: "RSS 订阅"},

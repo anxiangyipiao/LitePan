@@ -2,7 +2,6 @@ package strmscrape
 
 import (
 	"context"
-	"strconv"
 	"strings"
 
 	"litepan/internal/mediaorganize"
@@ -45,26 +44,36 @@ func (s *Service) UpdateSettings(ctx context.Context, in Settings) error {
 	if url := strings.TrimSpace(in.MetaTubeURL); url != "" {
 		payload[settings.KeyStrmScrapeMetaTubeURL] = url
 	}
-	if lang := strings.TrimSpace(in.TmdbLanguage); lang != "" {
-		payload[settings.KeyMOTmdbLanguage] = lang
-	}
-	if key := strings.TrimSpace(in.TmdbAPIKey); key != "" {
-		payload[settings.KeyMOTmdbAPIKey] = key
-	}
-	if in.TmdbRequestIntervalMS > 0 {
-		payload[settings.KeyMOTmdbRequestIntervalMS] = strconv.Itoa(in.TmdbRequestIntervalMS)
-	}
-	if in.ProxyEnabled {
-		payload[settings.KeyMOProxyEnabled] = "true"
-	} else {
-		payload[settings.KeyMOProxyEnabled] = "false"
-	}
-	payload[settings.KeyMOProxyURL] = strings.TrimSpace(in.ProxyURL)
-	payload[settings.KeyMOProxyUsername] = strings.TrimSpace(in.ProxyUsername)
-	if pwd := strings.TrimSpace(in.ProxyPassword); pwd != "" {
-		payload[settings.KeyMOProxyPassword] = pwd
-	}
 	return s.settings.Update(ctx, payload)
+}
+
+// HasSharedField 判断刮削设置请求是否误带了共享字段（mo_* 已由目录整理单边拥有）。
+func HasSharedField(in Settings) bool {
+	return strings.TrimSpace(in.TmdbAPIKey) != "" ||
+		strings.TrimSpace(in.TmdbLanguage) != "" ||
+		in.TmdbRequestIntervalMS > 0 ||
+		in.ProxyEnabled ||
+		strings.TrimSpace(in.ProxyURL) != "" ||
+		strings.TrimSpace(in.ProxyUsername) != "" ||
+		strings.TrimSpace(in.ProxyPassword) != ""
+}
+
+// SharedTMDBProxy 返回目录整理拥有的 TMDB/代理共享配置（只读）。
+func (s *Service) SharedTMDBProxy() Settings {
+	out := Settings{Source: SourceTMDB}
+	if s.settings == nil {
+		return out
+	}
+	enriched := mediaorganize.EnrichPlannerSettings(s.settings, nil)
+	out.TmdbAPIKey = mediaorganize.PlannerTMDBAPIKey(enriched)
+	out.TmdbLanguage = mediaorganize.PlannerTMDBLanguage(enriched)
+	out.TmdbRequestIntervalMS = s.settings.Int(settings.KeyMOTmdbRequestIntervalMS)
+	proxy := mediaorganize.TmdbProxyFromSettings(enriched)
+	out.ProxyEnabled = proxy.Enabled
+	out.ProxyURL = proxy.URL
+	out.ProxyUsername = proxy.Username
+	out.ProxyPassword = proxy.Password
+	return out
 }
 
 func normalizeWriteMode(v string) string {

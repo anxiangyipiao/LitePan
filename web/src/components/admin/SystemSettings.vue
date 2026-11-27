@@ -27,7 +27,7 @@ import SettingsRow from "@/components/admin/SettingsRow.vue";
 import SettingsHelpTooltip from "@/components/admin/SettingsHelpTooltip.vue";
 import QbSettingsCard from "@/components/admin/QbSettingsCard.vue";
 import ApiKeySettings from "@/components/admin/ApiKeySettings.vue";
-import { isCacheSettingKey } from "@/constants/cacheSettings";
+import { isCacheSettingKey, QB_KEYS, TMDB_CACHE_KEYS } from "@/constants/settingKeys";
 import "@/styles/admin-shared.css";
 
 const props = withDefaults(
@@ -89,36 +89,15 @@ const tabs = computed(() => [
   { key: API_KEYS_TAB, label: "API 秘钥", disabled: props.forcePasswordChange },
 ]);
 
-const QB_KEYS = new Set(["qb_url", "qb_username", "qb_password", "qb_save_path", "qb_category"]);
+const QB_KEY_SET = new Set<string>(QB_KEYS);
+const TMDB_CACHE_KEY_SET = new Set<string>(TMDB_CACHE_KEYS);
 const systemItems = computed(() => items.value.filter((it) => it.category === "system"));
-const qbItems = computed(() => systemItems.value.filter((it) => QB_KEYS.has(it.key)));
-const otherSystemItems = computed(() => systemItems.value.filter((it) => !QB_KEYS.has(it.key)));
-const tmdbImageCacheItem = computed(
-  () => items.value.find((it) => it.key === "mo_tmdb_image_cache_hours") ?? null,
-);
-const tmdbListCacheItem = computed(
-  () => items.value.find((it) => it.key === "mo_tmdb_list_cache_hours") ?? null,
-);
-const tmdbSearchCacheItem = computed(
-  () => items.value.find((it) => it.key === "mo_tmdb_search_cache_hours") ?? null,
-);
-const tmdbDetailCacheItem = computed(
-  () => items.value.find((it) => it.key === "mo_tmdb_detail_cache_hours") ?? null,
+const qbItems = computed(() => systemItems.value.filter((it) => QB_KEY_SET.has(it.key)));
+const otherSystemItems = computed(() =>
+  systemItems.value.filter((it) => !QB_KEY_SET.has(it.key) && !TMDB_CACHE_KEY_SET.has(it.key)),
 );
 const systemChangedKeys = computed(() => systemItems.value.filter((it) => isChanged(it)).map((it) => it.key));
 const systemChangedCount = computed(() => systemChangedKeys.value.length);
-const tmdbImageCacheChanged = computed(
-  () => Boolean(tmdbImageCacheItem.value) && isChanged(tmdbImageCacheItem.value!),
-);
-const tmdbListCacheChanged = computed(
-  () => Boolean(tmdbListCacheItem.value) && isChanged(tmdbListCacheItem.value!),
-);
-const tmdbSearchCacheChanged = computed(
-  () => Boolean(tmdbSearchCacheItem.value) && isChanged(tmdbSearchCacheItem.value!),
-);
-const tmdbDetailCacheChanged = computed(
-  () => Boolean(tmdbDetailCacheItem.value) && isChanged(tmdbDetailCacheItem.value!),
-);
 
 const passwordsMismatch = computed(
   () =>
@@ -140,14 +119,7 @@ const homepageDirty = computed(
     homepageForm.index_strm_auto_detect_enabled !== homepageOriginal.index_strm_auto_detect_enabled,
 );
 
-const servicesDirty = computed(
-  () =>
-    systemChangedCount.value > 0 ||
-    tmdbImageCacheChanged.value ||
-    tmdbListCacheChanged.value ||
-    tmdbSearchCacheChanged.value ||
-    tmdbDetailCacheChanged.value,
-);
+const servicesDirty = computed(() => systemChangedCount.value > 0);
 
 function revertSecurityDraft() {
   securityForm.admin_username = securityOriginal.admin_username;
@@ -162,14 +134,6 @@ function revertHomepageDraft() {
 
 function revertServicesDraft() {
   for (const it of systemItems.value) form[it.key] = original[it.key];
-  for (const item of [
-    tmdbImageCacheItem.value,
-    tmdbListCacheItem.value,
-    tmdbSearchCacheItem.value,
-    tmdbDetailCacheItem.value,
-  ]) {
-    if (item) form[item.key] = original[item.key];
-  }
 }
 
 function isTabDirty(tab: string): boolean {
@@ -372,18 +336,6 @@ async function saveServices() {
   try {
     const changed: Record<string, string> = {};
     for (const key of systemChangedKeys.value) changed[key] = form[key];
-    if (tmdbImageCacheItem.value && isChanged(tmdbImageCacheItem.value)) {
-      changed[tmdbImageCacheItem.value.key] = form[tmdbImageCacheItem.value.key];
-    }
-    if (tmdbListCacheItem.value && isChanged(tmdbListCacheItem.value)) {
-      changed[tmdbListCacheItem.value.key] = form[tmdbListCacheItem.value.key];
-    }
-    if (tmdbSearchCacheItem.value && isChanged(tmdbSearchCacheItem.value)) {
-      changed[tmdbSearchCacheItem.value.key] = form[tmdbSearchCacheItem.value.key];
-    }
-    if (tmdbDetailCacheItem.value && isChanged(tmdbDetailCacheItem.value)) {
-      changed[tmdbDetailCacheItem.value.key] = form[tmdbDetailCacheItem.value.key];
-    }
     if (Object.keys(changed).length > 0) {
       applyPayload(await saveSettings(changed));
     }
@@ -565,119 +517,9 @@ async function submit() {
 
 
       <template v-else-if="isServicesTab">
+        <!-- 下载与 qB：qB 下载相关配置 -->
         <QbSettingsCard v-if="qbItems.length" :form="form" :is-changed="isChanged" :accent="accentColor" />
-        <SettingsCard v-if="tmdbImageCacheItem" title="TMDB 图片缓存" :accent="accentColor">
-          <SettingsRow
-            :show-changed-badge="true"
-            :changed="tmdbImageCacheChanged"
-          >
-            <template #info>
-              <div class="settings-row__label">
-                <span>{{ displayLabel(tmdbImageCacheItem!) }}</span>
-                <SettingsHelpTooltip
-                  v-if="tmdbImageCacheItem!.description"
-                  :title="`${displayLabel(tmdbImageCacheItem!)}说明`"
-                >
-                  <p>{{ tmdbImageCacheItem!.description }}</p>
-                  <p>修改后立即生效；TTL 内同 size + path 的图片请求直接命中磁盘缓存，不再回源 image.tmdb.org。</p>
-                </SettingsHelpTooltip>
-              </div>
-            </template>
-            <template #control>
-              <div class="field-num">
-                <AppInput
-                  v-model="form[tmdbImageCacheItem!.key]"
-                  type="number"
-                  :placeholder="tmdbImageCacheItem!.default"
-                />
-              </div>
-            </template>
-          </SettingsRow>
-        </SettingsCard>
-        <SettingsCard v-if="tmdbListCacheItem" title="TMDB 榜单缓存" :accent="accentColor">
-          <SettingsRow
-            :show-changed-badge="true"
-            :changed="tmdbListCacheChanged"
-          >
-            <template #info>
-              <div class="settings-row__label">
-                <span>{{ displayLabel(tmdbListCacheItem!) }}</span>
-                <SettingsHelpTooltip
-                  v-if="tmdbListCacheItem!.description"
-                  :title="`${displayLabel(tmdbListCacheItem!)}说明`"
-                >
-                  <p>{{ tmdbListCacheItem!.description }}</p>
-                  <p>按 接口路径 + 页码 区分缓存；设为 0 时榜单请求将不再被缓存，每次都回源 TMDB。</p>
-                </SettingsHelpTooltip>
-              </div>
-            </template>
-            <template #control>
-              <div class="field-num">
-                <AppInput
-                  v-model="form[tmdbListCacheItem!.key]"
-                  type="number"
-                  :placeholder="tmdbListCacheItem!.default"
-                />
-              </div>
-            </template>
-          </SettingsRow>
-        </SettingsCard>
-        <SettingsCard v-if="tmdbSearchCacheItem" title="TMDB 搜索缓存" :accent="accentColor">
-          <SettingsRow
-            :show-changed-badge="true"
-            :changed="tmdbSearchCacheChanged"
-          >
-            <template #info>
-              <div class="settings-row__label">
-                <span>{{ displayLabel(tmdbSearchCacheItem!) }}</span>
-                <SettingsHelpTooltip
-                  v-if="tmdbSearchCacheItem!.description"
-                  :title="`${displayLabel(tmdbSearchCacheItem!)}说明`"
-                >
-                  <p>{{ tmdbSearchCacheItem!.description }}</p>
-                  <p>按 关键词 + 页码 区分缓存；搜索结果变化较快，建议保持较短时长。</p>
-                </SettingsHelpTooltip>
-              </div>
-            </template>
-            <template #control>
-              <div class="field-num">
-                <AppInput
-                  v-model="form[tmdbSearchCacheItem!.key]"
-                  type="number"
-                  :placeholder="tmdbSearchCacheItem!.default"
-                />
-              </div>
-            </template>
-          </SettingsRow>
-        </SettingsCard>
-        <SettingsCard v-if="tmdbDetailCacheItem" title="TMDB 详情缓存" :accent="accentColor">
-          <SettingsRow
-            :show-changed-badge="true"
-            :changed="tmdbDetailCacheChanged"
-          >
-            <template #info>
-              <div class="settings-row__label">
-                <span>{{ displayLabel(tmdbDetailCacheItem!) }}</span>
-                <SettingsHelpTooltip
-                  v-if="tmdbDetailCacheItem!.description"
-                  :title="`${displayLabel(tmdbDetailCacheItem!)}说明`"
-                >
-                  <p>{{ tmdbDetailCacheItem!.description }}</p>
-                  <p>覆盖电影 / 剧集详情、演员、图片列表、分类等几乎不变的接口，建议保持 24 小时以上以减少回源。</p>
-                </SettingsHelpTooltip>
-              </div>
-            </template>
-            <template #control>
-              <div class="field-num">
-                <AppInput
-                  v-model="form[tmdbDetailCacheItem!.key]"
-                  type="number"
-                  :placeholder="tmdbDetailCacheItem!.default"
-                />
-              </div>
-            </template>
-          </SettingsRow>
-        </SettingsCard>
+        <!-- 授权与日志：认证刷新 / 日志 / 磁力搜索等 -->
         <SettingsCard v-if="systemItems.length" title="授权与日志" :accent="accentColor">
           <SettingsRow
             v-for="it in otherSystemItems"

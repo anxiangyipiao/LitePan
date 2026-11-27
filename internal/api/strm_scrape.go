@@ -51,6 +51,10 @@ func (h *Handler) updateStrmScrapeSettings(w http.ResponseWriter, r *http.Reques
 		writeErr(w, err)
 		return
 	}
+	if strmscrape.HasSharedField(req) {
+		writeErr(w, domain.Errorf(domain.CodeValidation, "TMDB/代理为共享配置，请到「任务管理 → 目录整理 → 设置」中修改"))
+		return
+	}
 	if err := h.strmScrape.UpdateSettings(r.Context(), req); err != nil {
 		writeErr(w, err)
 		return

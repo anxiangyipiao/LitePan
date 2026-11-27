@@ -264,6 +264,7 @@ const fnosEndpoint = computed(() =>
                 <SettingsHelpTooltip title="Emby 反代说明">
                   <p>在播放器和 Emby 之间加一层：播放 STRM 时，把真实的网盘播放地址直接交给播放器。</p>
                   <p>Infuse 等播放器连下方的「反代入口」，就能正常播放 STRM 影片。</p>
+                  <p>共用系统设置，修改后全局生效。</p>
                 </SettingsHelpTooltip>
               </h2>
               <span class="pill" :class="{ live: embyForm.running }">
@@ -408,6 +409,7 @@ const fnosEndpoint = computed(() =>
                 <SettingsHelpTooltip title="飞牛影视反代说明">
                   <p>在播放器和飞牛影视之间加一层：播放 STRM 时，把真实的网盘播放地址直接交给播放器。</p>
                   <p>爆米花 / VidHub / SenPlayer 等连下方的「反代入口」，就能正常播放 STRM 影片。</p>
+                  <p>共用系统设置，修改后全局生效。</p>
                 </SettingsHelpTooltip>
               </h2>
               <span class="pill" :class="{ live: fnosForm.running }">

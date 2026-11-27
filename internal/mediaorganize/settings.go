@@ -12,20 +12,24 @@ import (
 )
 
 var moSettingFieldToKey = map[string]string{
-	"proxy_enabled":            settings.KeyMOProxyEnabled,
-	"proxy_url":                settings.KeyMOProxyURL,
-	"proxy_username":           settings.KeyMOProxyUsername,
-	"proxy_password":           settings.KeyMOProxyPassword,
-	"tmdb_api_key":             settings.KeyMOTmdbAPIKey,
-	"tmdb_language":            settings.KeyMOTmdbLanguage,
-	"api_request_interval_ms":  settings.KeyMOAPIRequestIntervalMS,
-	"tmdb_request_interval_ms": settings.KeyMOTmdbRequestIntervalMS,
-	"file_extensions":          settings.KeyMOFileExtensions,
-	"metadata_extensions":      settings.KeyMOMetadataExtensions,
-	"media_tag_order":          settings.KeyMOMediaTagOrder,
-	"align_media_tags":         settings.KeyMOAlignMediaTags,
-	"max_works_per_run":        settings.KeyMOMaxWorksPerRun,
-	"overwrite_existing":       settings.KeyMOOverwriteExisting,
+	"proxy_enabled":             settings.KeyMOProxyEnabled,
+	"proxy_url":                 settings.KeyMOProxyURL,
+	"proxy_username":            settings.KeyMOProxyUsername,
+	"proxy_password":            settings.KeyMOProxyPassword,
+	"tmdb_api_key":              settings.KeyMOTmdbAPIKey,
+	"tmdb_language":             settings.KeyMOTmdbLanguage,
+	"api_request_interval_ms":   settings.KeyMOAPIRequestIntervalMS,
+	"tmdb_request_interval_ms":  settings.KeyMOTmdbRequestIntervalMS,
+	"tmdb_image_cache_hours":    settings.KeyMOTmdbImageCacheHours,
+	"tmdb_list_cache_hours":     settings.KeyMOTmdbListCacheHours,
+	"tmdb_search_cache_hours":   settings.KeyMOTmdbSearchCacheHours,
+	"tmdb_detail_cache_hours":   settings.KeyMOTmdbDetailCacheHours,
+	"file_extensions":           settings.KeyMOFileExtensions,
+	"metadata_extensions":       settings.KeyMOMetadataExtensions,
+	"media_tag_order":           settings.KeyMOMediaTagOrder,
+	"align_media_tags":          settings.KeyMOAlignMediaTags,
+	"max_works_per_run":         settings.KeyMOMaxWorksPerRun,
+	"overwrite_existing":        settings.KeyMOOverwriteExisting,
 }
 
 var validMediaTagKeys = map[string]struct{}{
@@ -42,7 +46,8 @@ func SettingsDict(svc *settings.Service) map[string]any {
 		switch field {
 		case "proxy_enabled", "align_media_tags", "overwrite_existing":
 			out[field] = svc.Bool(key)
-		case "api_request_interval_ms", "tmdb_request_interval_ms", "max_works_per_run":
+		case "api_request_interval_ms", "tmdb_request_interval_ms", "max_works_per_run",
+			"tmdb_image_cache_hours", "tmdb_list_cache_hours", "tmdb_search_cache_hours", "tmdb_detail_cache_hours":
 			out[field] = svc.Int(key)
 		default:
 			out[field] = svc.String(key)
@@ -144,7 +149,8 @@ func anyToSettingString(field string, raw any) (string, error) {
 			return "", fmt.Errorf("%s 需为布尔值", field)
 		}
 		return strconv.FormatBool(b), nil
-	case "api_request_interval_ms", "tmdb_request_interval_ms", "max_works_per_run":
+	case "api_request_interval_ms", "tmdb_request_interval_ms", "max_works_per_run",
+		"tmdb_image_cache_hours", "tmdb_list_cache_hours", "tmdb_search_cache_hours", "tmdb_detail_cache_hours":
 		switch n := raw.(type) {
 		case float64:
 			return strconv.Itoa(int(n)), nil

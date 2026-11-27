@@ -8,8 +8,7 @@ import SettingsRow from "@/components/admin/SettingsRow.vue";
 import SettingsHelpTooltip from "@/components/admin/SettingsHelpTooltip.vue";
 import AppInput from "@/components/base/AppInput.vue";
 import AppButton from "@/components/base/AppButton.vue";
-
-const QB_KEYS = ["qb_url", "qb_username", "qb_password", "qb_save_path", "qb_category"] as const;
+import { QB_KEYS } from "@/constants/settingKeys";
 
 const props = withDefaults(
   defineProps<{

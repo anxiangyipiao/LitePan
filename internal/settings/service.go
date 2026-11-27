@@ -51,7 +51,7 @@ func (s *Service) raw(key string) (string, bool) {
 	return v, ok
 }
 
-// String 返回字符串设置，缺失/空回落默认，并应用 normalize（如有）。
+// String 返回字符串设置，缺失/空回落默认。
 func (s *Service) String(key string) string {
 	sp := s.byKey[key]
 	if sp == nil {
@@ -60,9 +60,6 @@ func (s *Service) String(key string) string {
 	v, ok := s.raw(key)
 	if !ok || strings.TrimSpace(v) == "" {
 		v = sp.Default
-	}
-	if sp.normalize != nil {
-		return sp.normalize(v)
 	}
 	return v
 }
@@ -197,13 +194,10 @@ func (s *Service) Update(ctx context.Context, in map[string]string) error {
 	return nil
 }
 
-// canonical 把存储值规范化为对外展示形式（应用 normalize / 收口范围）。
+// canonical 把存储值规范化为对外展示形式（收口范围）。
 func (sp *Spec) canonical(stored string) string {
 	switch sp.Type {
 	case TypeString, TypeSelect:
-		if sp.normalize != nil {
-			return sp.normalize(stored)
-		}
 		return strings.TrimSpace(stored)
 	case TypeInt:
 		n, err := strconv.Atoi(strings.TrimSpace(stored))
@@ -229,9 +223,6 @@ func (sp *Spec) validate(raw string) (string, error) {
 	v := strings.TrimSpace(raw)
 	switch sp.Type {
 	case TypeString:
-		if sp.normalize != nil {
-			return sp.normalize(v), nil
-		}
 		return v, nil
 	case TypeInt:
 		n, err := strconv.Atoi(v)

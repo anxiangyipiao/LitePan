@@ -90,6 +90,10 @@ export interface MediaOrganizeSettings {
   tmdb_language: string;
   api_request_interval_ms: number;
   tmdb_request_interval_ms: number;
+  tmdb_image_cache_hours: number;
+  tmdb_list_cache_hours: number;
+  tmdb_search_cache_hours: number;
+  tmdb_detail_cache_hours: number;
   file_extensions: string;
   metadata_extensions: string;
   media_tag_order: string[] | string;
