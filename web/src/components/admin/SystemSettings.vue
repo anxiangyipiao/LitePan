@@ -34,8 +34,10 @@ const props = withDefaults(
   defineProps<{
     forcePasswordChange?: boolean;
     passwordChangeReason?: string;
+    // 嵌入设置中心时只渲染账号安全 + API 秘钥，隐藏首页/其他设置（已由设置中心各分区接管）。
+    embedded?: boolean;
   }>(),
-  { forcePasswordChange: false, passwordChangeReason: "" },
+  { forcePasswordChange: false, passwordChangeReason: "", embedded: false },
 );
 
 const emit = defineEmits<{ "password-updated": []; "admin-ui-updated": [] }>();
@@ -82,12 +84,15 @@ const apiKeyAddDisabled = computed(
   () => apiKeyToolbar.loading || apiKeyToolbar.keyCount >= apiKeyToolbar.maxKeys,
 );
 
-const tabs = computed(() => [
-  { key: SECURITY_TAB, label: "账号安全" },
-  { key: HOMEPAGE_TAB, label: "首页设置" },
-  { key: SERVICE_TAB, label: "其他设置", disabled: props.forcePasswordChange },
-  { key: API_KEYS_TAB, label: "API 秘钥", disabled: props.forcePasswordChange },
-]);
+const tabs = computed(() => {
+  const all = [
+    { key: SECURITY_TAB, label: "账号安全" },
+    { key: HOMEPAGE_TAB, label: "首页设置" },
+    { key: SERVICE_TAB, label: "其他设置", disabled: props.forcePasswordChange },
+    { key: API_KEYS_TAB, label: "API 秘钥", disabled: props.forcePasswordChange },
+  ];
+  return props.embedded ? all.filter((t) => t.key === SECURITY_TAB || t.key === API_KEYS_TAB) : all;
+});
 
 const QB_KEY_SET = new Set<string>(QB_KEYS);
 const TMDB_CACHE_KEY_SET = new Set<string>(TMDB_CACHE_KEYS);

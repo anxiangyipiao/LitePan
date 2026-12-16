@@ -178,4 +178,5 @@
   font-weight: var(--font-weight-bold);
   line-height: 17px;
   text-align: center;
+  white-space: nowrap;
 }

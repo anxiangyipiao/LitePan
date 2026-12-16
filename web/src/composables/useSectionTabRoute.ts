@@ -6,10 +6,17 @@ export function useSectionTabRoute(
   validTabs: readonly string[],
   options?: {
     beforeTabChange?: (from: string, to: string) => Promise<boolean>;
+    // 与之同步的 query 参数名，默认 tab。嵌套 tab（如设置中心内嵌账号设置）改用独立 key 避免互相覆盖。
+    queryKey?: string;
   },
 ) {
   const route = useRoute();
   const router = useRouter();
+  const queryKey = options?.queryKey ?? "tab";
+
+  function readQuery(): unknown {
+    return route.query[queryKey];
+  }
 
   function normalizeTabId(tab: string): string {
     const trimmed = tab.trim();
@@ -17,7 +24,7 @@ export function useSectionTabRoute(
     return validTabs.includes(trimmed) ? trimmed : defaultTab;
   }
 
-  const activeTab = ref(normalizeTabId(String(route.query.tab ?? "")));
+  const activeTab = ref(normalizeTabId(String(readQuery() ?? "")));
   let syncingFromRoute = false;
 
   async function setActiveTab(next: string): Promise<boolean> {
@@ -39,13 +46,13 @@ export function useSectionTabRoute(
       activeTab.value = normalized;
       return;
     }
-    if (!val || String(route.query.tab ?? "") === val) return;
+    if (!val || String(readQuery() ?? "") === val) return;
     // 用户主动切换 Tab 应写入浏览器历史，使前进/后退能还原上一个视图。
-    void router.push({ query: { ...route.query, tab: val } });
+    void router.push({ query: { ...route.query, [queryKey]: val } });
   });
 
   watch(
-    () => route.query.tab,
+    () => readQuery(),
     (q) => {
       const target = normalizeTabId(String(q ?? ""));
       if (target === activeTab.value) return;
@@ -53,8 +60,8 @@ export function useSectionTabRoute(
       void (async () => {
         const changed = await setActiveTab(target);
         syncingFromRoute = false;
-        if (!changed && String(route.query.tab ?? "") !== activeTab.value) {
-          await router.replace({ query: { ...route.query, tab: activeTab.value } });
+        if (!changed && String(readQuery() ?? "") !== activeTab.value) {
+          await router.replace({ query: { ...route.query, [queryKey]: activeTab.value } });
         }
       })();
     },

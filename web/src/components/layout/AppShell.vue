@@ -30,7 +30,6 @@ const adminNav = [
   { key: "dashboard", label: "仪表盘", icon: "fa-solid fa-gauge-high" },
   { key: "accounts", label: "存储管理", icon: "fa-solid fa-hard-drive" },
   { key: "config", label: "设置中心", icon: "fa-solid fa-sliders" },
-  { key: "settings", label: "系统设置", icon: "fa-solid fa-gear" },
   { key: "tasks", label: "任务管理", icon: "fa-solid fa-list-check" },
   { key: "tools", label: "辅助工具", icon: "fa-solid fa-toolbox" },
   { key: "cross-transfer", label: "跨盘秒传", icon: "fa-solid fa-right-left" },
@@ -64,7 +63,7 @@ const adminActive = computed(() => {
 });
 
 const lockedKeys = computed(() =>
-  auth.mustChangePassword ? adminKeys.filter((k) => k !== "settings" && k !== "config") : [],
+  auth.mustChangePassword ? adminKeys.filter((k) => k !== "config") : [],
 );
 
 // 主题

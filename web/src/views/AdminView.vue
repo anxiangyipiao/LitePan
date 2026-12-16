@@ -20,7 +20,6 @@ const adminPageLoaders = {
   dashboard: () => import("@/components/admin/DashboardManagement.vue"),
   accounts: () => import("@/components/admin/AccountManagement.vue"),
   config: () => import("@/components/admin/ConfigCenter.vue"),
-  settings: () => import("@/components/admin/SystemSettings.vue"),
   tasks: () => import("@/components/admin/TaskManagement.vue"),
   tools: () => import("@/components/admin/AuxToolsManagement.vue"),
   "cross-transfer": () => import("@/components/admin/CrossDriveTransfer.vue"),
@@ -41,7 +40,6 @@ function withSpinner(loader: () => Promise<unknown>) {
 const DashboardManagement = withSpinner(adminPageLoaders.dashboard);
 const AccountManagement = withSpinner(adminPageLoaders.accounts);
 const ConfigCenter = withSpinner(adminPageLoaders.config);
-const SystemSettings = withSpinner(adminPageLoaders.settings);
 const TaskManagement = withSpinner(adminPageLoaders.tasks);
 const AuxToolsManagement = withSpinner(adminPageLoaders.tools);
 const CrossDriveTransfer = withSpinner(adminPageLoaders["cross-transfer"]);
@@ -54,7 +52,6 @@ const nav = [
   { key: "dashboard", label: "仪表盘", icon: "fa-solid fa-gauge-high" },
   { key: "accounts", label: "存储管理", icon: "fa-solid fa-hard-drive" },
   { key: "config", label: "设置中心", icon: "fa-solid fa-sliders" },
-  { key: "settings", label: "系统设置", icon: "fa-solid fa-gear" },
   { key: "tasks", label: "任务管理", icon: "fa-solid fa-list-check" },
   { key: "tools", label: "辅助工具", icon: "fa-solid fa-toolbox" },
   { key: "cross-transfer", label: "跨盘秒传", icon: "fa-solid fa-right-left" },
@@ -73,18 +70,19 @@ const passwordChangeReason = computed(() => auth.passwordChangeReason);
 
 const passwordChangeMessage = computed(() => {
   if (passwordChangeReason.value === "default_credentials") {
-    return "当前仍在使用默认管理员口令（admin/admin）。请先到系统设置 → 账号安全修改密码。";
+    return "当前仍在使用默认管理员口令（admin/admin）。请先到设置中心 → 账号与安全修改密码。";
   }
   if (passwordChangeReason.value === "temporary_password") {
-    return "当前会话使用临时密码登录，请先到系统设置 → 账号安全修改密码。";
+    return "当前会话使用临时密码登录，请先到设置中心 → 账号与安全修改密码。";
   }
-  return "当前管理员密码为非安全状态。请先到系统设置 → 账号安全修改密码。";
+  return "当前管理员密码为非安全状态。请先到设置中心 → 账号与安全修改密码。";
 });
 
 function normalize(value: unknown): string {
   const raw = String(value ?? "").trim();
-  if (mustChangePassword.value && raw !== "settings" && raw !== "config") return "settings";
-  return navKeys.includes(raw) ? raw : "dashboard";
+  const key = raw === "settings" ? "config" : raw;
+  if (mustChangePassword.value && key !== "config") return "config";
+  return navKeys.includes(key) ? key : "dashboard";
 }
 
 const page = ref(normalize(route.query.page));
@@ -102,7 +100,7 @@ const cachedPageComponent = computed(() => cachedPageComponents[page.value] ?? n
 const pageTitle = computed(() => nav.find((n) => n.key === page.value)?.label ?? "后台");
 
 function isPageLocked(key: string): boolean {
-  return mustChangePassword.value && key !== "settings" && key !== "config";
+  return mustChangePassword.value && key !== "config";
 }
 
 async function changePage(next: string) {
@@ -119,11 +117,7 @@ async function handlePasswordUpdated() {
 }
 
 function buildPageQuery(pageKey: string): Record<string, string> {
-  const query: Record<string, string> = { page: pageKey };
-  if (pageKey === "settings" && mustChangePassword.value) {
-    query.tab = "security";
-  }
-  return query;
+  return { page: pageKey === "settings" ? "config" : pageKey };
 }
 
 async function confirmPendingChanges(): Promise<boolean> {
@@ -157,16 +151,16 @@ watch(
 
 watch(mustChangePassword, (locked) => {
   if (locked) {
-    page.value = "settings";
-    router.replace({ query: buildPageQuery("settings") });
+    page.value = "config";
+    router.replace({ query: buildPageQuery("config") });
   }
 });
 
 onMounted(async () => {
   if (!auth.loaded) await auth.load();
   if (mustChangePassword.value) {
-    page.value = "settings";
-    router.replace({ query: buildPageQuery("settings") });
+    page.value = "config";
+    router.replace({ query: buildPageQuery("config") });
   }
 });
 </script>
@@ -210,12 +204,6 @@ onMounted(async () => {
       <KeepAlive>
         <ConfigCenter
           v-if="page === 'config'"
-          :force-password-change="mustChangePassword"
-          :password-change-reason="passwordChangeReason"
-          @password-updated="handlePasswordUpdated"
-        />
-        <SystemSettings
-          v-else-if="page === 'settings'"
           :force-password-change="mustChangePassword"
           :password-change-reason="passwordChangeReason"
           @password-updated="handlePasswordUpdated"

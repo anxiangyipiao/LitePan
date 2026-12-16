@@ -20,6 +20,7 @@ import {
 } from "@/api/notifications";
 import { confirm } from "@/composables/useConfirm";
 import { formatTimeShort } from "@/utils/format";
+import { toast } from "@/composables/useToast";
 
 const props = withDefaults(
   defineProps<{
@@ -133,6 +134,8 @@ async function handleMarkAll() {
     await markAllNotificationsRead();
     unreadCount.value = 0;
     items.value = items.value.map((it) => ({ ...it, is_read: true }));
+    toast.success("已全部标记为已读");
+    await refreshUnread();
   } catch {}
 }
 
@@ -154,6 +157,8 @@ async function handleClearAll() {
     items.value = [];
     unreadCount.value = 0;
     if (detailOpen.value) closeDetail();
+    toast.success("已清空全部通知");
+    await refreshUnread();
   } catch {}
 }
 
@@ -202,6 +207,7 @@ async function handleDeleteItem(item: NotificationItem, e?: Event) {
   try {
     await deleteNotification(item.id);
     removeItem(item.id);
+    toast.success("通知已删除");
   } catch {}
 }
 
@@ -222,6 +228,7 @@ async function handleDetailDelete() {
   try {
     await deleteNotification(detailItem.value.id);
     removeItem(detailItem.value.id);
+    toast.success("通知已删除");
   } catch {
     detailBusy.value = false;
   }
@@ -259,6 +266,9 @@ function handleDocumentClick(e: MouseEvent) {
   const el = e.target as HTMLElement | null;
   if (!open.value || !el) return;
   if (el.closest(".notify-wrap")) return;
+  // 确认弹窗/详情弹窗是 Teleport 到 body 的，点击它们不应关闭通知面板，
+  // 否则「清空 / 删除」确认时面板先被收起，看起来像清除失效。
+  if (el.closest(".confirm-modal-overlay, .overlay, [role='dialog']")) return;
   open.value = false;
 }
 
@@ -477,6 +487,7 @@ onUnmounted(() => {
   font-weight: 700;
   line-height: 16px;
   text-align: center;
+  white-space: nowrap;
 }
 
 .bell-btn--sidebar .notify-badge {

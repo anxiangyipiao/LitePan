@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, h, onMounted, type Component } from "vue";
-import { useRoute, useRouter } from "vue-router";
+import { useRoute } from "vue-router";
 import SettingsPanelHost from "@/components/admin/SettingsPanelHost.vue";
 import { useSectionTabRoute } from "@/composables/useSectionTabRoute";
 import "@/styles/admin-shared.css";
@@ -10,7 +10,8 @@ import "@/styles/admin-shared.css";
  * 配置面板收敛到一处。内部直接复用现有面板（各自 load/save），不复制字段、
  * 不重写后端接口，仅用统一的 Section 导航 + 每个面板的保存条把它们串起来。
  */
-defineProps<{ forcePasswordChange?: boolean; passwordChangeReason?: string }>();
+const props = defineProps<{ forcePasswordChange?: boolean; passwordChangeReason?: string }>();
+const emit = defineEmits<{ "password-updated": [] }>();
 
 function lazy(loader: () => Promise<unknown>): Component {
   return defineAsyncComponent({
@@ -28,6 +29,7 @@ const StrmScrapeSettings = lazy(() => import("@/components/admin/StrmScrapeSetti
 const ProxyToolsPanel = lazy(() => import("@/components/admin/ProxyToolsPanel.vue"));
 const WebDAVSettings = lazy(() => import("@/components/admin/WebDAVSettings.vue"));
 const SettingsCategoryPanel = lazy(() => import("@/components/admin/SettingsCategoryPanel.vue"));
+const SystemSettings = lazy(() => import("@/components/admin/SystemSettings.vue"));
 
 interface Section {
   key: string;
@@ -36,18 +38,22 @@ interface Section {
   desc: string;
 }
 const sections: Section[] = [
-  { key: "homepage", label: "首页与访问", icon: "fa-solid fa-house", desc: "WebDAV 访问与匿名首页" },
+  { key: "account", label: "账号与安全", icon: "fa-solid fa-shield-halved", desc: "管理员口令、会话与 API 秘钥" },
+  { key: "homepage", label: "首页与访问", icon: "fa-solid fa-house", desc: "匿名首页与 WebDAV 访问" },
   { key: "cache", label: "缓存与性能", icon: "fa-solid fa-gauge-high", desc: "元数据缓存、WebDAV 缓存" },
   { key: "media", label: "媒体库与元数据", icon: "fa-solid fa-film", desc: "TMDB / 代理、命名规则、STRM 刮削数据源" },
   { key: "playback", label: "播放与反代", icon: "fa-solid fa-play", desc: "STRM 生成策略、Emby / 飞牛反代与刷库" },
   { key: "download", label: "下载与订阅", icon: "fa-solid fa-download", desc: "qBittorrent、磁力站点与代理、RSS 默认间隔" },
-  { key: "advanced", label: "高级与账号", icon: "fa-solid fa-sliders", desc: "运维日志设置；安全与 API 秘钥" },
+  { key: "advanced", label: "运维与日志", icon: "fa-solid fa-sliders", desc: "认证刷新与日志保留策略" },
 ];
 const sectionKeys = sections.map((s) => s.key);
 
 const route = useRoute();
-const router = useRouter();
-const { activeTab, setActiveTab } = useSectionTabRoute("homepage", sectionKeys);
+// 强制改密时锁定到「账号与安全」分区。
+const defaultSection = props.forcePasswordChange ? "account" : "homepage";
+const { activeTab, setActiveTab } = useSectionTabRoute(defaultSection, sectionKeys, {
+  queryKey: "section",
+});
 const current = computed(() => sections.find((s) => s.key === activeTab.value) ?? sections[0]);
 
 const DOWNLOAD_KEYS = [
@@ -75,12 +81,16 @@ const DownloadPanel = categoryPanel(DOWNLOAD_KEYS, "下载与磁力", "#10b981")
 const AdvancedPanel = categoryPanel(ADVANCED_KEYS, "运维与日志", "#f59e0b");
 // 旧入口 ?page=settings&tab=xxx 重定向到设置中心对应分区。
 onMounted(() => {
+  if (props.forcePasswordChange) {
+    setActiveTab("account");
+    return;
+  }
   const legacy = String(route.query.tab ?? "");
   const map: Record<string, string> = {
+    security: "account",
+    apiKeys: "account",
     homepage: "homepage",
     services: "download",
-    apiKeys: "advanced",
-    security: "advanced",
   };
   if (legacy && map[legacy] && map[legacy] !== activeTab.value) setActiveTab(map[legacy]);
 });
@@ -110,7 +120,15 @@ onMounted(() => {
       </header>
 
       <div class="config-center__body">
-        <template v-if="activeTab === 'homepage'">
+        <template v-if="activeTab === 'account'">
+          <SystemSettings
+            embedded
+            :force-password-change="props.forcePasswordChange"
+            :password-change-reason="props.passwordChangeReason"
+            @password-updated="emit('password-updated')"
+          />
+        </template>
+        <template v-else-if="activeTab === 'homepage'">
           <WebDAVSettings />
         </template>
         <template v-else-if="activeTab === 'cache'">
@@ -118,7 +136,7 @@ onMounted(() => {
         </template>
         <template v-else-if="activeTab === 'media'">
           <SettingsPanelHost :panel="MediaOrganizeSettings" />
-          <SettingsPanelHost :panel="StrmScrapeSettings" />
+          <SettingsPanelHost :panel="StrmScrapeSettings" :panel-props="{ showSharedReadOnly: false }" />
         </template>
         <template v-else-if="activeTab === 'playback'">
           <SettingsPanelHost :panel="StrmSettingsPanel" />
@@ -129,16 +147,6 @@ onMounted(() => {
         </template>
         <template v-else>
           <SettingsPanelHost :panel="AdvancedPanel" />
-          <div class="config-center__redirect">
-            <i class="fa-solid fa-shield-halved" aria-hidden="true"></i>
-            <div>
-              <h3>账号安全与 API 秘钥</h3>
-              <p>为不与强制改密流程冲突，这两项仍保留在「系统设置」中。</p>
-            </div>
-            <button type="button" class="config-center__link" @click="router.push({ path: '/admin', query: { page: 'settings' } })">
-              前往系统设置
-            </button>
-          </div>
         </template>
       </div>
     </section>
