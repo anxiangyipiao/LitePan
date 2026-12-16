@@ -6,6 +6,8 @@ import SvgIcon from "@/components/icons/SvgIcon.vue";
 import { useAuthStore } from "@/stores/auth";
 import { logout } from "@/api/auth";
 import { toast } from "@/composables/useToast";
+import AdminNotificationBell from "@/components/admin/AdminNotificationBell.vue";
+import { useTransferBadge } from "@/composables/upload/useTransferBadge";
 import {
   getNextThemePref,
   getThemePref,
@@ -21,12 +23,13 @@ const router = useRouter();
 const auth = useAuthStore();
 
 // 仅缓存影视相关页面（返回保留状态）；网盘页 IndexView 不缓存，避免启动数据不刷新。
-const keepAlivePages = ["MediaLibraryView", "MovieDetailView", "OnlineMoviesView", "MovieDetailView", "MagnetHubView", "AdminView"];
+const keepAlivePages = ["MediaLibraryView", "MovieDetailView", "OnlineMovieDetailView", "MagnetHubView", "AdminView"];
 
 // 管理后台子导航（对应 AdminView 的 nav 定义）
 const adminNav = [
   { key: "dashboard", label: "仪表盘", icon: "fa-solid fa-gauge-high" },
   { key: "accounts", label: "存储管理", icon: "fa-solid fa-hard-drive" },
+  { key: "config", label: "设置中心", icon: "fa-solid fa-sliders" },
   { key: "settings", label: "系统设置", icon: "fa-solid fa-gear" },
   { key: "tasks", label: "任务管理", icon: "fa-solid fa-list-check" },
   { key: "tools", label: "辅助工具", icon: "fa-solid fa-toolbox" },
@@ -38,6 +41,21 @@ const adminKeys = adminNav.map((n) => n.key);
 
 const isAdminRoute = computed(() => route.path.startsWith("/admin"));
 
+// 顶栏标题：随路由与后台子页变化，给用户明确的位置感。
+const pageTitle = computed(() => {
+  if (route.path === "/") return "我的网盘";
+  if (route.path.startsWith("/movies") || route.path.startsWith("/online-movies")) return "影视中心";
+  if (route.path === "/magnet") return "磁力 · 追番";
+  if (isAdminRoute.value) return adminNav.find((n) => n.key === adminActive.value)?.label ?? "管理后台";
+  return "LitePan";
+});
+
+// 传输角标：点击顶栏角标打开 FileBrowser 内的任务面板。
+const transferBadge = useTransferBadge();
+function openTransferPanel() {
+  transferBadge.setOpen(true);
+}
+
 // 当前管理子页（无 query 或非法时回落仪表盘）
 const adminActive = computed(() => {
   if (!isAdminRoute.value) return "";
@@ -46,7 +64,7 @@ const adminActive = computed(() => {
 });
 
 const lockedKeys = computed(() =>
-  auth.mustChangePassword ? adminKeys.filter((k) => k !== "settings") : [],
+  auth.mustChangePassword ? adminKeys.filter((k) => k !== "settings" && k !== "config") : [],
 );
 
 // 主题
@@ -180,6 +198,31 @@ async function handleLogout() {
     </aside>
 
     <div class="app-body">
+      <header class="app-topbar">
+        <div class="app-topbar__lead">
+          <span class="app-topbar__brand">LitePan</span>
+          <span class="app-topbar__sep" aria-hidden="true">/</span>
+          <span class="app-topbar__title">{{ pageTitle }}</span>
+        </div>
+        <div class="app-topbar__actions">
+          <button
+            type="button"
+            class="icon-btn app-topbar__transfer"
+            title="传输任务"
+            aria-label="传输任务"
+            @click="openTransferPanel"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h12" /><path d="m14 4 3 3-3 3" />
+              <path d="M20 17H8" /><path d="m10 14-3 3 3 3" />
+            </svg>
+            <span v-if="transferBadge.count.value" class="badge">
+              {{ transferBadge.count.value > 99 ? "99+" : transferBadge.count.value }}
+            </span>
+          </button>
+          <AdminNotificationBell v-if="auth.sessionAdmin" />
+        </div>
+      </header>
       <main class="app-main">
         <RouterView v-slot="{ Component }">
           <!-- Transition 外层 + KeepAlive 内层 + key 放组件上：
@@ -350,6 +393,59 @@ async function handleLogout() {
   flex-direction: column;
 }
 
+/* 顶栏：品牌 + 当前位置 + 快捷操作（传输 / 通知） */
+.app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 80;
+  flex: 0 0 auto;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 24px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.app-topbar__lead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app-topbar__brand {
+  font-size: 15px;
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.02em;
+  background: var(--brand-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.app-topbar__sep {
+  color: var(--border);
+}
+
+.app-topbar__title {
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-topbar__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .app-main {
   flex: 1;
   min-width: 0;
@@ -379,6 +475,20 @@ async function handleLogout() {
   }
   .page-enter-from {
     transform: none;
+  }
+
+  .app-topbar {
+    height: 50px;
+    padding: 0 14px;
+  }
+  .app-topbar__brand,
+  .app-topbar__sep {
+    display: none;
+  }
+  .app-topbar__title {
+    font-size: var(--font-size-md);
+    color: var(--text);
+    font-weight: var(--font-weight-medium);
   }
 }
 

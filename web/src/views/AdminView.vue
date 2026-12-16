@@ -19,6 +19,7 @@ import { toast } from "@/composables/useToast";
 const adminPageLoaders = {
   dashboard: () => import("@/components/admin/DashboardManagement.vue"),
   accounts: () => import("@/components/admin/AccountManagement.vue"),
+  config: () => import("@/components/admin/ConfigCenter.vue"),
   settings: () => import("@/components/admin/SystemSettings.vue"),
   tasks: () => import("@/components/admin/TaskManagement.vue"),
   tools: () => import("@/components/admin/AuxToolsManagement.vue"),
@@ -39,6 +40,7 @@ function withSpinner(loader: () => Promise<unknown>) {
 
 const DashboardManagement = withSpinner(adminPageLoaders.dashboard);
 const AccountManagement = withSpinner(adminPageLoaders.accounts);
+const ConfigCenter = withSpinner(adminPageLoaders.config);
 const SystemSettings = withSpinner(adminPageLoaders.settings);
 const TaskManagement = withSpinner(adminPageLoaders.tasks);
 const AuxToolsManagement = withSpinner(adminPageLoaders.tools);
@@ -51,6 +53,7 @@ const BROWSER_LOCATION_RESET_ONCE_KEY = "litepan:index:reset-once";
 const nav = [
   { key: "dashboard", label: "仪表盘", icon: "fa-solid fa-gauge-high" },
   { key: "accounts", label: "存储管理", icon: "fa-solid fa-hard-drive" },
+  { key: "config", label: "设置中心", icon: "fa-solid fa-sliders" },
   { key: "settings", label: "系统设置", icon: "fa-solid fa-gear" },
   { key: "tasks", label: "任务管理", icon: "fa-solid fa-list-check" },
   { key: "tools", label: "辅助工具", icon: "fa-solid fa-toolbox" },
@@ -80,7 +83,7 @@ const passwordChangeMessage = computed(() => {
 
 function normalize(value: unknown): string {
   const raw = String(value ?? "").trim();
-  if (mustChangePassword.value && raw !== "settings") return "settings";
+  if (mustChangePassword.value && raw !== "settings" && raw !== "config") return "settings";
   return navKeys.includes(raw) ? raw : "dashboard";
 }
 
@@ -90,6 +93,7 @@ provideAdminPageContext(page);
 const cachedPageComponents: Record<string, Component> = {
   dashboard: DashboardManagement,
   accounts: AccountManagement,
+  config: ConfigCenter,
   tasks: TaskManagement,
   tools: AuxToolsManagement,
 };
@@ -98,7 +102,7 @@ const cachedPageComponent = computed(() => cachedPageComponents[page.value] ?? n
 const pageTitle = computed(() => nav.find((n) => n.key === page.value)?.label ?? "后台");
 
 function isPageLocked(key: string): boolean {
-  return mustChangePassword.value && key !== "settings";
+  return mustChangePassword.value && key !== "settings" && key !== "config";
 }
 
 async function changePage(next: string) {
@@ -204,8 +208,14 @@ onMounted(async () => {
 
     <div class="admin-page__body">
       <KeepAlive>
+        <ConfigCenter
+          v-if="page === 'config'"
+          :force-password-change="mustChangePassword"
+          :password-change-reason="passwordChangeReason"
+          @password-updated="handlePasswordUpdated"
+        />
         <SystemSettings
-          v-if="page === 'settings'"
+          v-else-if="page === 'settings'"
           :force-password-change="mustChangePassword"
           :password-change-reason="passwordChangeReason"
           @password-updated="handlePasswordUpdated"

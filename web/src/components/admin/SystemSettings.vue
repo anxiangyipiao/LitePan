@@ -27,7 +27,7 @@ import SettingsRow from "@/components/admin/SettingsRow.vue";
 import SettingsHelpTooltip from "@/components/admin/SettingsHelpTooltip.vue";
 import QbSettingsCard from "@/components/admin/QbSettingsCard.vue";
 import ApiKeySettings from "@/components/admin/ApiKeySettings.vue";
-import { isCacheSettingKey, QB_KEYS, TMDB_CACHE_KEYS } from "@/constants/settingKeys";
+import { isCacheSettingKey, isFuseReadCacheKey, QB_KEYS, TMDB_CACHE_KEYS } from "@/constants/settingKeys";
 import "@/styles/admin-shared.css";
 
 const props = withDefaults(
@@ -199,7 +199,10 @@ function filterOutCacheSettings(payload: {
   items: SettingItem[];
 }) {
   const visibleItems = (payload.items ?? []).filter(
-    (it) => !isCacheSettingKey(it.key) && it.key !== "upload_task_concurrency",
+    (it) =>
+      !isCacheSettingKey(it.key) &&
+      !isFuseReadCacheKey(it.key) &&
+      it.key !== "upload_task_concurrency",
   );
   const visibleCatIds = new Set(visibleItems.map((it) => it.category));
   const visibleCategories = (payload.categories ?? []).filter((c) => visibleCatIds.has(c.id));

@@ -3,6 +3,14 @@
 
 export const WEBDAV_CACHE_SETTING_KEY = "webdav_cache_enabled";
 
+// FUSE 读缓存：唯一编辑入口在「文件共享 → 本地挂载」，缓存设置面板不再重复渲染。
+export const FUSE_READ_CACHE_KEYS = new Set([
+  "fuse_read_cache_enabled",
+  "fuse_read_cache_max_gb",
+  "fuse_read_cache_retention_days",
+  "fuse_read_cache_eviction_policy",
+]);
+
 // 缓存设置分组（后端 Category=cache）。
 export const CACHE_SETTING_KEYS = new Set([
   "cache_enabled",
@@ -11,15 +19,15 @@ export const CACHE_SETTING_KEYS = new Set([
   "cache_memory_limit_mb",
   "cache_persistence_enabled",
   "cache_persistence_interval_minutes",
-  "fuse_read_cache_enabled",
-  "fuse_read_cache_max_gb",
-  "fuse_read_cache_retention_days",
-  "fuse_read_cache_eviction_policy",
   WEBDAV_CACHE_SETTING_KEY,
 ]);
 
 export function isCacheSettingKey(key: string): boolean {
   return CACHE_SETTING_KEYS.has(key);
+}
+
+export function isFuseReadCacheKey(key: string): boolean {
+  return FUSE_READ_CACHE_KEYS.has(key);
 }
 
 // qB 下载分组。

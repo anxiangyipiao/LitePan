@@ -70,10 +70,15 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC",
     "Microsoft YaHei", sans-serif;
   --font-size: 14px;
+  --font-size-2xs: 11px; /* 仅用于 meta / 角标 */
   --font-size-xs: 12px;
   --font-size-sm: 13px;
+  --font-size-md: 14px;
   --font-size-lg: 16px;
   --font-size-xl: 18px;
+  --font-weight-regular: 500;
+  --font-weight-medium: 600;
+  --font-weight-bold: 700;
   --line-height: 1.6;
 
   --panel-head-bg: #f9fafb;
@@ -85,6 +90,12 @@
   --tab-active-bg: #eff6ff;
   --tab-active-border: #bfdbfe;
 
+  /* 统一焦点环与语义软色：组件不再各自硬编码 focus/hover 阴影 */
+  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--brand) 22%, transparent);
+  --tone-red-soft: color-mix(in srgb, var(--danger) 12%, transparent);
+  --tone-amber-soft: color-mix(in srgb, var(--warning) 12%, transparent);
+  --tone-green-soft: color-mix(in srgb, var(--success) 12%, transparent);
+
   --header-height: 100px;
   --header-logo-height: 50px;
   --sidebar-width: 220px;
@@ -93,7 +104,8 @@
   --transition: 0.2s ease;
   --transition-smooth: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
-  --admin-sidebar-bg: linear-gradient(180deg, var(--brand-start), var(--brand-end));  --admin-sidebar-border: transparent;
+  --admin-sidebar-bg: linear-gradient(180deg, var(--brand-start), var(--brand-end));
+  --admin-sidebar-border: transparent;
   --admin-sidebar-shadow: none;
   --admin-nav-hover-bg: rgba(255, 255, 255, 0.15);
   --admin-nav-active-bg: #fff;

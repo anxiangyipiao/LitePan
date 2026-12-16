@@ -180,7 +180,7 @@ const uploadTaskSuccess = computed(() =>
   offline.successfulTasks.value.length > 0,
 );
 
-// 顶栏传输角标：任务计数喂给 useTransferBadge（AppHeader 读取）；点击顶栏角标时打开任务面板。
+// 顶栏传输角标：任务计数喂给 useTransferBadge（顶栏读取）；点击顶栏角标时打开任务面板。
 const transferBadge = useTransferBadge();
 watchEffect(() => {
   const active =

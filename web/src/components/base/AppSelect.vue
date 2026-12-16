@@ -55,6 +55,23 @@ function toggle() {
   open.value = !open.value;
 }
 
+function onTriggerKey(e: KeyboardEvent) {
+  if (props.disabled) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    if (!open.value) {
+      open.value = true;
+      return;
+    }
+    const idx = props.options.findIndex((o) => o.value === props.modelValue);
+    const next =
+      e.key === "ArrowUp" ? Math.max(0, idx - 1) : Math.min(props.options.length - 1, idx + 1);
+    if (props.options[next]) emit("update:modelValue", props.options[next].value);
+  } else if (e.key === "Escape" && open.value) {
+    close();
+  }
+}
+
 function choose(opt: Option) {
   emit("update:modelValue", opt.value);
   close();
@@ -85,7 +102,11 @@ onUnmounted(() => {
       type="button"
       class="select__trigger"
       :disabled="disabled"
+      role="combobox"
+      aria-haspopup="listbox"
+      :aria-expanded="open"
       @click="toggle"
+      @keydown="onTriggerKey"
     >
       <span :class="{ select__placeholder: !selectedLabel }">
         {{ selectedLabel || placeholder }}
@@ -96,12 +117,14 @@ onUnmounted(() => {
     <Teleport to="body">
       <template v-if="open">
         <div class="select__backdrop" @click="close" />
-        <ul ref="menuRef" class="select__menu" :style="menuStyle">
+        <ul ref="menuRef" class="select__menu" :style="menuStyle" role="listbox">
           <li
             v-for="opt in options"
             :key="String(opt.value)"
             class="select__option"
             :class="{ 'select__option--active': opt.value === modelValue }"
+            role="option"
+            :aria-selected="opt.value === modelValue"
             @click="choose(opt)"
           >
             {{ opt.label }}
@@ -137,7 +160,7 @@ onUnmounted(() => {
 }
 .select--open .select__trigger {
   border-color: var(--brand);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 14%, transparent);
+  box-shadow: var(--focus-ring);
 }
 .select--disabled .select__trigger {
   opacity: 0.55;
