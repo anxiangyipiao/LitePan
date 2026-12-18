@@ -6,8 +6,6 @@ import SvgIcon from "@/components/icons/SvgIcon.vue";
 import { useAuthStore } from "@/stores/auth";
 import { logout } from "@/api/auth";
 import { toast } from "@/composables/useToast";
-import AdminNotificationBell from "@/components/admin/AdminNotificationBell.vue";
-import { useTransferBadge } from "@/composables/upload/useTransferBadge";
 import {
   getNextThemePref,
   getThemePref,
@@ -23,13 +21,13 @@ const router = useRouter();
 const auth = useAuthStore();
 
 // 仅缓存影视相关页面（返回保留状态）；网盘页 IndexView 不缓存，避免启动数据不刷新。
-const keepAlivePages = ["MediaLibraryView", "MovieDetailView", "OnlineMovieDetailView", "MagnetHubView", "AdminView"];
+const keepAlivePages = ["MediaLibraryView", "MovieDetailView", "OnlineMoviesView", "MovieDetailView", "MagnetHubView", "AdminView"];
 
 // 管理后台子导航（对应 AdminView 的 nav 定义）
 const adminNav = [
   { key: "dashboard", label: "仪表盘", icon: "fa-solid fa-gauge-high" },
   { key: "accounts", label: "存储管理", icon: "fa-solid fa-hard-drive" },
-  { key: "config", label: "设置中心", icon: "fa-solid fa-sliders" },
+  { key: "settings", label: "系统设置", icon: "fa-solid fa-gear" },
   { key: "tasks", label: "任务管理", icon: "fa-solid fa-list-check" },
   { key: "tools", label: "辅助工具", icon: "fa-solid fa-toolbox" },
   { key: "cross-transfer", label: "跨盘秒传", icon: "fa-solid fa-right-left" },
@@ -40,12 +38,6 @@ const adminKeys = adminNav.map((n) => n.key);
 
 const isAdminRoute = computed(() => route.path.startsWith("/admin"));
 
-// 传输角标：点击侧栏按钮打开 FileBrowser 内的任务面板。
-const transferBadge = useTransferBadge();
-function openTransferPanel() {
-  transferBadge.setOpen(true);
-}
-
 // 当前管理子页（无 query 或非法时回落仪表盘）
 const adminActive = computed(() => {
   if (!isAdminRoute.value) return "";
@@ -54,7 +46,7 @@ const adminActive = computed(() => {
 });
 
 const lockedKeys = computed(() =>
-  auth.mustChangePassword ? adminKeys.filter((k) => k !== "config") : [],
+  auth.mustChangePassword ? adminKeys.filter((k) => k !== "settings") : [],
 );
 
 // 主题
@@ -150,24 +142,8 @@ async function handleLogout() {
         </template>
       </nav>
 
-      <!-- 底部：传输 / 通知 / 主题 / 退出（始终可见，不占主内容区高度） -->
-      <div class="app-nav__foot">
-        <button
-          type="button"
-          class="app-nav__iconbtn app-nav__iconbtn--badge"
-          title="传输任务"
-          aria-label="传输任务"
-          @click="openTransferPanel"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4 7h12" /><path d="m14 4 3 3-3 3" />
-            <path d="M20 17H8" /><path d="m10 14-3 3 3 3" />
-          </svg>
-          <span v-if="transferBadge.count.value" class="app-nav__transfer-badge">
-            {{ transferBadge.count.value > 99 ? "99+" : transferBadge.count.value }}
-          </span>
-        </button>
-        <AdminNotificationBell v-if="auth.sessionAdmin" variant="sidebar" />
+      <!-- 底部：主题 / 通知 / 退出（管理后台时显示） -->
+      <div v-if="isAdminRoute" class="app-nav__foot">
         <button
           v-if="showThemeToggle"
           type="button"
@@ -192,7 +168,6 @@ async function handleLogout() {
           </svg>
         </button>
         <button
-          v-if="auth.sessionAdmin"
           type="button"
           class="app-nav__iconbtn"
           title="退出登录"
@@ -368,26 +343,6 @@ async function handleLogout() {
   stroke-linejoin: round;
 }
 
-.app-nav__iconbtn--badge {
-  position: relative;
-}
-.app-nav__transfer-badge {
-  position: absolute;
-  top: 1px;
-  right: 1px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: var(--radius-pill);
-  background: var(--danger);
-  color: var(--text-on-brand);
-  font-size: 10px;
-  font-weight: var(--font-weight-bold);
-  line-height: 16px;
-  text-align: center;
-  white-space: nowrap;
-}
-
 .app-body {
   flex: 1;
   min-width: 0;
@@ -479,17 +434,7 @@ async function handleLogout() {
   }
 
   .app-nav__foot {
-    position: fixed;
-    top: 6px;
-    right: 8px;
-    bottom: auto;
-    left: auto;
-    flex-direction: row;
-    gap: 2px;
-    padding: 0;
-    border: none;
-    width: auto;
-    z-index: 95;
+    display: none;
   }
 
   .app-body {

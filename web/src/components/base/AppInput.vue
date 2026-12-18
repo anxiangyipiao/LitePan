@@ -41,9 +41,9 @@ function clearReadonly(event: FocusEvent) {
   color: var(--text);
   transition: var(--transition);
 }
-.app-input:focus-visible {
+.app-input:focus {
+  outline: none;
   border-color: var(--brand);
-  box-shadow: var(--focus-ring);
 }
 .app-input:disabled {
   opacity: 0.55;

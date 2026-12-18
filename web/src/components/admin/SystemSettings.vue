@@ -27,17 +27,15 @@ import SettingsRow from "@/components/admin/SettingsRow.vue";
 import SettingsHelpTooltip from "@/components/admin/SettingsHelpTooltip.vue";
 import QbSettingsCard from "@/components/admin/QbSettingsCard.vue";
 import ApiKeySettings from "@/components/admin/ApiKeySettings.vue";
-import { isCacheSettingKey, isFuseReadCacheKey, QB_KEYS, TMDB_CACHE_KEYS } from "@/constants/settingKeys";
+import { isCacheSettingKey, QB_KEYS, TMDB_CACHE_KEYS } from "@/constants/settingKeys";
 import "@/styles/admin-shared.css";
 
 const props = withDefaults(
   defineProps<{
     forcePasswordChange?: boolean;
     passwordChangeReason?: string;
-    // 嵌入设置中心时只渲染账号安全 + API 秘钥，隐藏首页/其他设置（已由设置中心各分区接管）。
-    embedded?: boolean;
   }>(),
-  { forcePasswordChange: false, passwordChangeReason: "", embedded: false },
+  { forcePasswordChange: false, passwordChangeReason: "" },
 );
 
 const emit = defineEmits<{ "password-updated": []; "admin-ui-updated": [] }>();
@@ -84,15 +82,12 @@ const apiKeyAddDisabled = computed(
   () => apiKeyToolbar.loading || apiKeyToolbar.keyCount >= apiKeyToolbar.maxKeys,
 );
 
-const tabs = computed(() => {
-  const all = [
-    { key: SECURITY_TAB, label: "账号安全" },
-    { key: HOMEPAGE_TAB, label: "首页设置" },
-    { key: SERVICE_TAB, label: "其他设置", disabled: props.forcePasswordChange },
-    { key: API_KEYS_TAB, label: "API 秘钥", disabled: props.forcePasswordChange },
-  ];
-  return props.embedded ? all.filter((t) => t.key === SECURITY_TAB || t.key === API_KEYS_TAB) : all;
-});
+const tabs = computed(() => [
+  { key: SECURITY_TAB, label: "账号安全" },
+  { key: HOMEPAGE_TAB, label: "首页设置" },
+  { key: SERVICE_TAB, label: "其他设置", disabled: props.forcePasswordChange },
+  { key: API_KEYS_TAB, label: "API 秘钥", disabled: props.forcePasswordChange },
+]);
 
 const QB_KEY_SET = new Set<string>(QB_KEYS);
 const TMDB_CACHE_KEY_SET = new Set<string>(TMDB_CACHE_KEYS);
@@ -204,10 +199,7 @@ function filterOutCacheSettings(payload: {
   items: SettingItem[];
 }) {
   const visibleItems = (payload.items ?? []).filter(
-    (it) =>
-      !isCacheSettingKey(it.key) &&
-      !isFuseReadCacheKey(it.key) &&
-      it.key !== "upload_task_concurrency",
+    (it) => !isCacheSettingKey(it.key) && it.key !== "upload_task_concurrency",
   );
   const visibleCatIds = new Set(visibleItems.map((it) => it.category));
   const visibleCategories = (payload.categories ?? []).filter((c) => visibleCatIds.has(c.id));

@@ -448,6 +448,15 @@
   color: var(--brutal-ink);
 }
 
+/* ===== 前台顶栏：去掉光效/星空，改粗黑下边 ===== */
+:root[data-skin="brutal"] .header {
+  border-bottom: var(--brutal-bw) solid var(--brutal-ink);
+  box-shadow: none;
+}
+:root[data-skin="brutal"] .header__sky {
+  display: none;
+}
+
 /* ===== 后台侧栏：直角 + 粗黑右边 ===== */
 :root[data-skin="brutal"] .sidebar {
   border-right: var(--brutal-bw) solid var(--brutal-ink);

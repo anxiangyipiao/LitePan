@@ -43,11 +43,11 @@
 .btn--primary {
   background: var(--brand-gradient-h);
   color: var(--text-on-brand);
-  box-shadow: var(--shadow-brand);
+  box-shadow: 0 2px 8px rgba(79, 142, 247, 0.25);
 }
 .btn--primary:not(:disabled):hover {
   background: var(--brand-gradient-h-hover);
-  box-shadow: 0 6px 18px color-mix(in srgb, var(--brand) 35%, transparent);
+  box-shadow: 0 4px 16px rgba(79, 142, 247, 0.35);
   transform: translateY(-1px);
 }
 .btn--primary:not(:disabled):active {
@@ -70,7 +70,7 @@
   background: var(--surface-sunken);
   border-color: var(--brand);
   color: var(--brand);
-  box-shadow: var(--shadow-brand);
+  box-shadow: 0 2px 8px rgba(79, 142, 247, 0.15);
 }
 .btn--secondary:not(:disabled):active {
   transform: translateY(1px);
@@ -102,12 +102,12 @@
 
 .btn--danger {
   background: var(--danger);
-  color: var(--text-on-brand);
-  box-shadow: 0 2px 8px var(--tone-red-soft);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.25);
 }
 .btn--danger:not(:disabled):hover {
   filter: brightness(1.05);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--danger) 35%, transparent);
+  box-shadow: 0 4px 16px rgba(239, 68, 68, 0.35);
   transform: translateY(-1px);
 }
 .btn--danger:not(:disabled):active {
@@ -117,66 +117,19 @@
 
 /* 暗色模式按钮增强 */
 :root[data-theme="dark"] .btn--secondary {
-  background: var(--surface-muted);
-  border-color: var(--border);
-  color: var(--text-regular);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #c0c0c0;
 }
 :root[data-theme="dark"] .btn--secondary:not(:disabled):hover {
-  background: var(--surface-hover);
-  border-color: var(--brand);
-  color: var(--brand);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 215, 0, 0.4);
+  color: #ffd700;
 }
 :root[data-theme="dark"] .btn--cancel {
-  background: var(--surface-muted);
-  color: var(--text-regular);
+  background: rgba(255, 255, 255, 0.05);
+  color: #c0c0c0;
 }
 :root[data-theme="dark"] .btn--cancel:not(:disabled):hover {
-  background: var(--surface-hover);
-}
-
-/* 顶栏/侧栏通用圆形图标按钮与数字角标（通知铃、传输角标等复用） */
-.icon-btn {
-  position: relative;
-  width: 36px;
-  height: 36px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: background var(--transition), color var(--transition), border-color var(--transition);
-}
-.icon-btn:hover,
-.icon-btn.active {
-  background: color-mix(in srgb, var(--brand) 10%, var(--surface));
-  color: var(--brand);
-  border-color: color-mix(in srgb, var(--brand) 24%, transparent);
-}
-.icon-btn svg {
-  width: 19px;
-  height: 19px;
-  stroke: currentColor;
-  stroke-width: 2;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.badge {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 4px;
-  border-radius: var(--radius-pill);
-  background: var(--danger);
-  color: var(--text-on-brand);
-  font-size: 10px;
-  font-weight: var(--font-weight-bold);
-  line-height: 17px;
-  text-align: center;
-  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.1);
 }

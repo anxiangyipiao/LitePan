@@ -1656,20 +1656,9 @@ const subtitle = (item: MediaLibraryItem) => {
 
 /* 在线选片 */
 .ml-online {
-  flex: 1;
-  min-height: 0;
+  min-height: 100vh;
   overflow-y: auto;
-  max-height: none;
-}
-
-/* 在线选片滚动时把「热门/高分/...」tab 栏固定在滚动容器顶部，避免滚走后无法切换分类 */
-.ml-online .ml-topbar {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  padding: 8px 0;
-  margin: -8px 0 8px;
-  background: var(--bg);
+  max-height: calc(100dvh - 120px);
 }
 
 .ml-online__tabs {

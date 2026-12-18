@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from "vue";
+import { onUnmounted, watch } from "vue";
 import { lockPageScroll, unlockPageScroll } from "@/utils/scrollLock";
 
 const props = withDefaults(
@@ -18,44 +18,8 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ close: [] }>();
 
-const modalEl = ref<HTMLElement | null>(null);
-let lastFocused: HTMLElement | null = null;
-const focusableSelector =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-function focusFirst() {
-  const el = modalEl.value;
-  if (!el) return;
-  const first = el.querySelector<HTMLElement>(focusableSelector);
-  (first ?? el).focus();
-}
-
 function onKey(e: KeyboardEvent) {
-  if (e.key === "Escape") {
-    e.stopPropagation();
-    emit("close");
-    return;
-  }
-  // 焦点陷阱：Tab 在弹窗内循环，避免焦点逃到被遮罩的背景内容。
-  if (e.key === "Tab" && !props.nested && modalEl.value) {
-    const nodes = Array.from(modalEl.value.querySelectorAll<HTMLElement>(focusableSelector)).filter(
-      (n) => n.offsetParent !== null,
-    );
-    if (!nodes.length) {
-      e.preventDefault();
-      return;
-    }
-    const first = nodes[0];
-    const last = nodes[nodes.length - 1];
-    const active = document.activeElement as HTMLElement | null;
-    if (e.shiftKey && (active === first || !modalEl.value.contains(active))) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (active === last || !modalEl.value.contains(active))) {
-      e.preventDefault();
-      first.focus();
-    }
-  }
+  if (e.key === "Escape") emit("close");
 }
 
 function lockPageScrollState(lock: boolean) {
@@ -67,15 +31,11 @@ watch(
   () => props.open,
   (open) => {
     if (open) {
-      lastFocused = document.activeElement as HTMLElement | null;
       window.addEventListener("keydown", onKey);
       lockPageScrollState(true);
-      requestAnimationFrame(focusFirst);
     } else {
       window.removeEventListener("keydown", onKey);
       lockPageScrollState(false);
-      lastFocused?.focus?.();
-      lastFocused = null;
     }
   },
 );
@@ -92,13 +52,9 @@ onUnmounted(() => {
       <div v-if="open" class="overlay" :class="{ 'overlay--nested': nested }">
         <div class="overlay__center">
           <div
-            ref="modalEl"
             class="modal"
             :class="[bare ? 'modal--bare' : `modal--${size}`, { 'modal--fullscreen': fullscreen }]"
             role="dialog"
-            aria-modal="true"
-            :aria-label="title || undefined"
-            tabindex="-1"
           >
             <template v-if="bare">
               <slot />
@@ -243,18 +199,10 @@ onUnmounted(() => {
 
 .modal-enter-active,
 .modal-leave-active {
-  transition: opacity var(--transition-smooth);
+  transition: opacity 0.2s ease;
 }
 .modal-enter-from,
 .modal-leave-to {
   opacity: 0;
-}
-.modal-enter-active .modal,
-.modal-leave-active .modal {
-  transition: transform var(--transition-smooth);
-}
-.modal-enter-from .modal,
-.modal-leave-to .modal {
-  transform: translateY(10px) scale(0.97);
 }
 </style>

@@ -25,13 +25,6 @@ import "@/styles/admin-shared.css";
 
 const SCRAPE_SETTINGS_ACCENT = "#38bdf8";
 
-// 在设置中心内，TMDB/代理已由同页的「媒体库与元数据」面板直接编辑，
-// 因此隐藏这里的只读副本，避免同页出现两份相同配置。
-const props = withDefaults(
-  defineProps<{ showSharedReadOnly?: boolean }>(),
-  { showSharedReadOnly: true },
-);
-
 const writeModeOptions = [
   { value: "missing_only", label: "仅补缺（推荐）" },
   { value: "overwrite", label: "覆盖已有 nfo / 海报" },
@@ -227,7 +220,7 @@ defineExpose(
         </template>
       </SettingsCard>
 
-      <template v-if="settings.source === 'tmdb' && props.showSharedReadOnly">
+      <template v-if="settings.source === 'tmdb'">
         <SettingsCard title="TMDB / 代理（共享，只读）" :accent="SCRAPE_SETTINGS_ACCENT">
           <template #head-aside>
             <p class="scrape-settings-tip">由「任务管理 → 目录整理 → 设置」统一管理，修改后全局生效。</p>
