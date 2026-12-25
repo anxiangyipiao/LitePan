@@ -20,6 +20,7 @@ import {
   type TmdbSearchResult,
 } from "@/api/tmdb";
 import { getApiErrorMessage } from "@/api/client";
+import { toast } from "@/composables/useToast";
 import { useVirtualPosterWall } from "@/composables/useVirtualPosterWall";
 import { useAuthStore } from "@/stores/auth";
 import SvgIcon from "@/components/icons/SvgIcon.vue";
@@ -67,10 +68,24 @@ const onlineTab = ref<OnlineTabKey>("popular");
 const onlineItems = ref<TmdbMedia[]>([]);
 const onlineLoading = ref(false);
 const onlineError = ref("");
-const onlinePage = ref(1);
+const onlineNextPage = ref(1);
 const onlineTotalPages = ref(1);
 const onlineKeyword = ref("");
 const onlineSearching = ref(false);
+// 统一请求序号：切 tab / 搜索 / 翻页时递增，忽略过期响应，避免串数据。
+let onlineReqSeq = 0;
+
+function mergeOnlineItems(existing: TmdbMedia[], incoming: TmdbMedia[]): TmdbMedia[] {
+  const seen = new Set(existing.map((m) => `${m.media_type || ""}-${m.id}`));
+  const merged = [...existing];
+  for (const item of incoming) {
+    const key = `${item.media_type || ""}-${item.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+  }
+  return merged;
+}
 
 // 点海报 → 独立详情页
 function goDetail(item: MediaLibraryItem) {
@@ -134,9 +149,10 @@ async function saveRoots() {
     );
     roots.value = saved;
     configOpen.value = false;
-    await fetchItems(true);
+    await Promise.all([loadFacets(), fetchItems(true)]);
   } catch (e) {
     error.value = getApiErrorMessage(e, "保存影视库失败");
+    toast.error(getApiErrorMessage(e, "保存影视库失败"));
   } finally {
     configSaving.value = false;
   }
@@ -258,40 +274,47 @@ function clearFacetFilters() {
 function applyQueryFiltersFromRoute() {
   genreFilter.value = String(route.query.genre ?? "");
   actorFilter.value = String(route.query.actor ?? "");
+  // 带 genre/actor 的深链来自本地影视详情页，需切回本地模式使筛选生效。
+  if (genreFilter.value || actorFilter.value) viewMode.value = "local";
 }
 
 // ---- 在线选片 TMDB ----
 async function loadOnlineData(reset = false) {
+  const seq = ++onlineReqSeq;
   if (reset) {
-    onlinePage.value = 1;
+    onlineNextPage.value = 1;
     onlineItems.value = [];
     onlineTotalPages.value = 1;
   }
-  if (onlinePage.value > onlineTotalPages.value && onlineTotalPages.value > 0) return;
-  if (onlineLoading.value) return;
+  if (onlineNextPage.value > onlineTotalPages.value && onlineTotalPages.value > 0) return;
 
   onlineLoading.value = true;
   onlineError.value = "";
   try {
+    const page = onlineNextPage.value;
     let result: TmdbSearchResult;
-    if (onlineTab.value === "popular") {
-      result = await getTmdbPopular("movie", onlinePage.value);
+    if (onlineSearching.value) {
+      result = await searchTmdb(onlineKeyword.value.trim(), page);
+    } else if (onlineTab.value === "popular") {
+      result = await getTmdbPopular("movie", page);
     } else if (onlineTab.value === "top-rated") {
-      result = await getTmdbTopRated("movie", onlinePage.value);
+      result = await getTmdbTopRated("movie", page);
     } else if (onlineTab.value === "now-playing") {
-      result = await getTmdbNowPlaying(onlinePage.value);
+      result = await getTmdbNowPlaying(page);
     } else if (onlineTab.value === "upcoming") {
-      result = await getTmdbUpcoming(onlinePage.value);
+      result = await getTmdbUpcoming(page);
     } else {
-      result = await getTmdbPopular("tv", onlinePage.value);
+      result = await getTmdbPopular("tv", page);
     }
+    if (seq !== onlineReqSeq) return;
     onlineTotalPages.value = result.total_pages || 1;
-    onlineItems.value = [...onlineItems.value, ...(result.results || [])];
-    onlinePage.value++;
+    onlineItems.value = mergeOnlineItems(onlineItems.value, result.results || []);
+    onlineNextPage.value = page + 1;
   } catch (e) {
+    if (seq !== onlineReqSeq) return;
     onlineError.value = getApiErrorMessage(e, "加载失败，请检查网络和 TMDB API Key 配置");
   } finally {
-    onlineLoading.value = false;
+    if (seq === onlineReqSeq) onlineLoading.value = false;
   }
 }
 
@@ -303,47 +326,20 @@ async function searchOnline() {
     return;
   }
   onlineSearching.value = true;
-  onlineLoading.value = true;
-  onlineError.value = "";
-  onlineItems.value = [];
-  try {
-    const result = await searchTmdb(q, 1);
-    onlineItems.value = result.results || [];
-    onlineTotalPages.value = result.total_pages || 1;
-    onlinePage.value = 2;
-  } catch (e) {
-    onlineError.value = getApiErrorMessage(e, "搜索失败");
-  } finally {
-    onlineLoading.value = false;
-  }
+  await loadOnlineData(true);
 }
 
 async function loadMoreOnline() {
-  if (onlineSearching.value) {
-    onlineLoading.value = true;
-    onlineError.value = "";
-    try {
-      const q = onlineKeyword.value.trim();
-      const nextPage = Math.floor(onlineItems.value.length / 20) + 1;
-      const result = await searchTmdb(q, nextPage);
-      const more = result.results || [];
-      if (more.length < 20) onlineTotalPages.value = nextPage;
-      onlineItems.value = [...onlineItems.value, ...more];
-    } catch (e) {
-      onlineError.value = getApiErrorMessage(e, "加载更多失败");
-    } finally {
-      onlineLoading.value = false;
-    }
-  } else {
-    await loadOnlineData();
-  }
+  await loadOnlineData();
 }
 
 async function switchOnlineTab(tab: OnlineTabKey) {
+  const sameTab = onlineTab.value === tab;
   onlineTab.value = tab;
   onlineSearching.value = false;
   onlineKeyword.value = "";
-  await loadOnlineData(true);
+  // tab 变化时由 watch(onlineTab) 统一触发；同 tab 退出搜索态时主动重载。
+  if (sameTab) await loadOnlineData(true);
 }
 
 function onlinePosterSrc(movie: TmdbMedia): string {
@@ -371,11 +367,7 @@ function handleOnlineScroll(e: Event) {
   if (!target) return;
   const { scrollTop, scrollHeight, clientHeight } = target;
   if (scrollHeight - scrollTop - clientHeight < 200 && !onlineLoading.value) {
-    if (onlineSearching.value) {
-      if (onlinePage.value <= onlineTotalPages.value) loadMoreOnline();
-    } else {
-      if (onlinePage.value <= onlineTotalPages.value) loadMoreOnline();
-    }
+    if (onlineNextPage.value <= onlineTotalPages.value) loadMoreOnline();
   }
 }
 
@@ -389,10 +381,10 @@ function switchViewMode(mode: "local" | "online") {
 
 onMounted(() => {
   applyQueryFiltersFromRoute();
-  void loadRoots().then(() => {
-    void loadFacets();
-    void fetchItems(true);
-  });
+  // loadFacets 不依赖 roots，并行拉取减少首屏 RTT。
+  void loadRoots();
+  void loadFacets();
+  void fetchItems(true);
   // 默认打开在线选片，主动触发一次加载，避免空白等待
   if (onlineItems.value.length === 0) {
     void loadOnlineData(true);
@@ -702,7 +694,7 @@ const subtitle = (item: MediaLibraryItem) => {
           <span>加载更多…</span>
         </div>
 
-        <div v-if="!onlineLoading && onlinePage > onlineTotalPages && onlineItems.length" class="ml-online__end">— 没有更多了 —</div>
+        <div v-if="!onlineLoading && onlineNextPage > onlineTotalPages && onlineItems.length" class="ml-online__end">— 没有更多了 —</div>
       </div>
     </template>
 

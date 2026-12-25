@@ -1,4 +1,4 @@
-import { onActivated, onDeactivated, onUnmounted } from "vue";
+import { onActivated, onDeactivated, onUnmounted, watchEffect } from "vue";
 
 export function useConditionalPolling(options: {
   intervalMs: number;
@@ -9,13 +9,23 @@ export function useConditionalPolling(options: {
   let timer: number | null = null;
   let scopeActive = true;
   let pausedByHidden = false;
+  let inflightTick = false;
 
   function start() {
     if (!scopeActive || timer !== null) return;
+    pausedByHidden = false;
     timer = window.setInterval(() => {
       if (document.hidden) return;
       if (options.tickWhen && !options.tickWhen()) return;
-      void options.onTick();
+      // 单 inflight 保护：慢响应未回来前不再叠加同轮询请求，降低乱序覆盖风险。
+      if (inflightTick) return;
+      const result = options.onTick();
+      if (result && typeof (result as Promise<void>).finally === "function") {
+        inflightTick = true;
+        void Promise.resolve(result).finally(() => {
+          inflightTick = false;
+        });
+      }
     }, options.intervalMs);
   }
 
@@ -46,12 +56,19 @@ export function useConditionalPolling(options: {
 
   document.addEventListener("visibilitychange", onVisibilityChange);
 
+  // 自动响应 shouldPoll 依赖状态变化，不必依赖每个调用方手工 sync。
+  watchEffect(() => {
+    if (options.shouldPoll()) start();
+    else stop();
+  });
+
   onActivated(() => {
     scopeActive = true;
     sync();
   });
   onDeactivated(() => {
     scopeActive = false;
+    pausedByHidden = false;
     stop();
   });
   onUnmounted(() => {

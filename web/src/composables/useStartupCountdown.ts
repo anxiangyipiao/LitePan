@@ -1,10 +1,11 @@
-import { onBeforeUnmount, ref } from "vue";
+import { onActivated, onBeforeUnmount, onDeactivated, ref } from "vue";
 
 export function useStartupCountdown() {
   const remainingDisplay = ref(0);
   let readyAtMs = 0;
   let timer: number | null = null;
-  let pausedAtMs = 0;
+  let pausedRemainingSec = 0;
+  let scopeActive = true;
 
   function tick() {
     if (!readyAtMs) {
@@ -20,7 +21,7 @@ export function useStartupCountdown() {
   }
 
   function start() {
-    if (timer) return;
+    if (timer || !scopeActive) return;
     timer = window.setInterval(tick, 1000);
   }
 
@@ -34,19 +35,18 @@ export function useStartupCountdown() {
   function onVisibilityChange() {
     if (document.hidden) {
       if (timer && readyAtMs > 0) {
-        pausedAtMs = readyAtMs;
+        pausedRemainingSec = Math.max(0, Math.ceil((readyAtMs - Date.now()) / 1000));
         stop();
       }
-    } else if (pausedAtMs > 0) {
-      const remaining = Math.ceil((pausedAtMs - Date.now()) / 1000);
-      if (remaining > 0) {
-        readyAtMs = Date.now() + remaining * 1000;
+    } else if (pausedRemainingSec > 0) {
+      if (pausedRemainingSec > 0) {
+        readyAtMs = Date.now() + pausedRemainingSec * 1000;
         start();
       } else {
         remainingDisplay.value = 0;
         readyAtMs = 0;
       }
-      pausedAtMs = 0;
+      pausedRemainingSec = 0;
     }
   }
 
@@ -72,6 +72,15 @@ export function useStartupCountdown() {
 
   onBeforeUnmount(() => {
     document.removeEventListener("visibilitychange", onVisibilityChange);
+    stop();
+  });
+
+  onActivated(() => {
+    scopeActive = true;
+    if (readyAtMs > 0) start();
+  });
+  onDeactivated(() => {
+    scopeActive = false;
     stop();
   });
 

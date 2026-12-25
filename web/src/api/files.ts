@@ -156,12 +156,12 @@ async function readBinaryPreviewBytes(response: Response, maxBytes: number) {
 }
 
 export const filesApi = {
-  list: (accountId: number, parentId: string, opts?: { forceRefresh?: boolean }) =>
+  list: (accountId: number, parentId: string, opts?: { forceRefresh?: boolean; signal?: AbortSignal }) =>
     http.get<FileListResult>("/files/list", {
       account_id: accountId,
       parent_id: parentId,
       ...(opts?.forceRefresh ? { force_refresh: "true" } : {}),
-    }),
+    }, undefined, opts?.signal),
 
   deleteFiles: (payload: FileDeletePayload) =>
     http.del<{ file_ids: string[] }>("/files/delete", payload),

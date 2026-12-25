@@ -22,6 +22,11 @@ export function useUploadTaskStream(deps: UploadTaskDeps, store: UploadTaskStore
       if (store.uploadTaskPanelOpen.value) {
         connectUploadTaskStream();
       }
+      // 面板未打开时进度依赖轮询；hidden 期间已停止，切回后必须恢复，否则进度冻结。
+      adaptUploadTaskPolling();
+      if (store.activeUploadTasks.value.length > 0) {
+        void fetchUploadTasks();
+      }
     }
   }
 
@@ -119,8 +124,8 @@ export function useUploadTaskStream(deps: UploadTaskDeps, store: UploadTaskStore
     es.onopen = () => stopUploadTaskPolling();
     es.onerror = () => {
       disconnectUploadTaskStream();
-      startUploadTaskPolling();
-      if (!uploadTaskSseReconnectTimer) {
+      adaptUploadTaskPolling();
+      if (store.uploadTaskPanelOpen.value && !uploadTaskSseReconnectTimer) {
         uploadTaskSseReconnectTimer = setTimeout(() => {
           uploadTaskSseReconnectTimer = null;
           connectUploadTaskStream();

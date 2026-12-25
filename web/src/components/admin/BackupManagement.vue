@@ -305,12 +305,21 @@ function stopPageActivity() {
   }
 }
 
+// KeepAlive 首次挂载会同时触发 onMounted 与 onActivated，避免重复 loadAll。
+let mountedTriggered = false;
+let initialActivatedSkipped = false;
+
 onMounted(() => {
+  mountedTriggered = true;
   void loadAll();
   startPageActivity();
 });
 
 onActivated(() => {
+  if (!mountedTriggered && !initialActivatedSkipped) {
+    initialActivatedSkipped = true;
+    return;
+  }
   void loadAll();
   startPageActivity();
 });

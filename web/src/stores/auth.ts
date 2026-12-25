@@ -17,6 +17,9 @@ export const useAuthStore = defineStore("auth", () => {
   const passwordChangeReason = ref("");
   const publicIndexEnabled = ref(true);
   const loaded = ref(false);
+  // 登录态代次：logout / login 时递增，供异步请求判断响应是否已过期。
+  const sessionEpoch = ref(0);
+  let inflightLoad: Promise<void> | null = null;
 
   const isAdmin = computed(() => sessionAdmin.value && !mustChangePassword.value);
 
@@ -31,6 +34,7 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   async function applyLogin(result: LoginResult) {
+    sessionEpoch.value += 1;
     sessionAdmin.value = Boolean(result.is_admin);
     username.value = result.username ?? "";
     mustChangePassword.value = Boolean(result.must_change_password);
@@ -40,6 +44,7 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   function clear() {
+    sessionEpoch.value += 1;
     sessionAdmin.value = false;
     username.value = "";
     mustChangePassword.value = false;
@@ -47,14 +52,19 @@ export const useAuthStore = defineStore("auth", () => {
     syncAdminBodyClass(false);
   }
 
-  async function load() {
-    try {
-      applyStatus(await fetchAuthStatus());
-    } catch {
-      clear();
-    } finally {
-      loaded.value = true;
-    }
+  function load(): Promise<void> {
+    if (inflightLoad) return inflightLoad;
+    inflightLoad = (async () => {
+      try {
+        applyStatus(await fetchAuthStatus());
+      } catch {
+        clear();
+      } finally {
+        loaded.value = true;
+        inflightLoad = null;
+      }
+    })();
+    return inflightLoad;
   }
 
   return {
@@ -65,6 +75,7 @@ export const useAuthStore = defineStore("auth", () => {
     publicIndexEnabled,
     isAdmin,
     loaded,
+    sessionEpoch,
     load,
     applyStatus,
     applyLogin,

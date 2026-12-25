@@ -16,6 +16,7 @@ import { useSettingsLoad } from "@/composables/useSettingsLoad";
 import { useAdminPageLoading } from "@/composables/useAdminLoadingBar";
 import { useSectionTabRoute } from "@/composables/useSectionTabRoute";
 import { useSettingsPageDirty } from "@/composables/useSettingsPageDirty";
+import { discardChanges } from "@/composables/useUnsavedChanges";
 import { useAuthStore } from "@/stores/auth";
 import AppButton from "@/components/base/AppButton.vue";
 import AppInput from "@/components/base/AppInput.vue";
@@ -28,6 +29,7 @@ import SettingsHelpTooltip from "@/components/admin/SettingsHelpTooltip.vue";
 import QbSettingsCard from "@/components/admin/QbSettingsCard.vue";
 import ApiKeySettings from "@/components/admin/ApiKeySettings.vue";
 import { isCacheSettingKey, QB_KEYS, TMDB_CACHE_KEYS } from "@/constants/settingKeys";
+import { settingItemChanged } from "@/utils/settingsDirty";
 import "@/styles/admin-shared.css";
 
 const props = withDefaults(
@@ -185,8 +187,8 @@ const canSave = computed(() => {
 });
 
 function isChanged(it: SettingItem | string): boolean {
-  const key = typeof it === "string" ? it : it.key;
-  return form[key] !== original[key];
+  if (typeof it === "string") return form[it] !== original[it];
+  return settingItemChanged(it.type, form[it.key] ?? "", original[it.key] ?? "");
 }
 
 function displayLabel(it: SettingItem): string {
@@ -217,25 +219,32 @@ function applyPayload(payload: { categories: SettingCategory[]; items: SettingIt
   }
 }
 
-function applySystemConfig(config: {
-  admin_username: string;
-  session_timeout: number;
-  public_index_enabled: boolean;
-  index_strm_auto_detect_enabled?: boolean;
-}) {
-  securityForm.admin_username = config.admin_username || "admin";
-  securityForm.session_timeout = String(config.session_timeout || 2);
-  securityOriginal.admin_username = securityForm.admin_username;
-  securityOriginal.session_timeout = securityForm.session_timeout;
-  homepageForm.public_index_enabled = config.public_index_enabled ?? true;
-  homepageOriginal.public_index_enabled = homepageForm.public_index_enabled;
-  homepageForm.index_strm_auto_detect_enabled = config.index_strm_auto_detect_enabled ?? true;
-  homepageOriginal.index_strm_auto_detect_enabled = homepageForm.index_strm_auto_detect_enabled;
+function applySystemConfig(
+  config: {
+    admin_username: string;
+    session_timeout: number;
+    public_index_enabled: boolean;
+    index_strm_auto_detect_enabled?: boolean;
+  },
+  parts: { security?: boolean; homepage?: boolean } = { security: true, homepage: true },
+) {
+  if (parts.security !== false) {
+    securityForm.admin_username = config.admin_username || "admin";
+    securityForm.session_timeout = String(config.session_timeout || 2);
+    securityOriginal.admin_username = securityForm.admin_username;
+    securityOriginal.session_timeout = securityForm.session_timeout;
+  }
+  if (parts.homepage !== false) {
+    homepageForm.public_index_enabled = config.public_index_enabled ?? true;
+    homepageOriginal.public_index_enabled = homepageForm.public_index_enabled;
+    homepageForm.index_strm_auto_detect_enabled = config.index_strm_auto_detect_enabled ?? true;
+    homepageOriginal.index_strm_auto_detect_enabled = homepageForm.index_strm_auto_detect_enabled;
+  }
 }
 
-async function loadSystemConfig() {
+async function loadSystemConfig(parts?: { security?: boolean; homepage?: boolean }) {
   const config = await fetchSystemConfig();
-  applySystemConfig(config);
+  applySystemConfig(config, parts);
   if (props.forcePasswordChange || config.must_change_password) {
     activeTab.value = SECURITY_TAB;
   }
@@ -261,6 +270,7 @@ watch(
   () => props.forcePasswordChange,
   async (locked, prevLocked) => {
     if (locked) {
+      discardChanges();
       activeTab.value = SECURITY_TAB;
       return;
     }
@@ -302,7 +312,8 @@ async function saveSecurity() {
     newPassword.value = "";
     confirmPassword.value = "";
     toast.success("账号与安全设置已保存");
-    await loadSystemConfig();
+    // 只同步本次保存的分区，避免覆盖其他 Tab 尚未保存的草稿。
+    await loadSystemConfig({ security: true });
     if (passwordUpdated) emit("password-updated");
   } catch (e) {
     toast.error(getApiErrorMessage(e, "保存失败"));
@@ -315,12 +326,12 @@ async function saveHomepage() {
   saving.value = true;
   try {
     await updateCredentials({
-      admin_username: securityForm.admin_username.trim(),
+      admin_username: securityOriginal.admin_username.trim(),
       public_index_enabled: homepageForm.public_index_enabled,
       index_strm_auto_detect_enabled: homepageForm.index_strm_auto_detect_enabled,
     });
     toast.success("首页设置已保存");
-    await loadSystemConfig();
+    await loadSystemConfig({ homepage: true });
     await auth.load();
     emit("admin-ui-updated");
   } catch (e) {

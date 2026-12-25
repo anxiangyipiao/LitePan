@@ -1,19 +1,13 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref } from "vue";
-import { useRoute } from "vue-router";
+import { computed, ref } from "vue";
 import { ApiError } from "@/api/client";
 import AppButton from "@/components/base/AppButton.vue";
 import SectionTabBar from "@/components/admin/SectionTabBar.vue";
 import WebDAVSettings from "@/components/admin/WebDAVSettings.vue";
 // 本地挂载面板较大且非默认 tab，按需加载；type-only import 仅用于 ref 类型，不引入代码。
 import type FuseManagementComponent from "@/components/admin/FuseManagement.vue";
-import BusySpinner from "@/components/base/BusySpinner.vue";
-const FuseManagement = defineAsyncComponent({
-  loader: () => import("@/components/admin/FuseManagement.vue") as never,
-  loadingComponent: BusySpinner,
-  delay: 200,
-  timeout: 15000,
-});
+import { createLazyPanel } from "@/composables/useLazyPanel";
+const FuseManagement = createLazyPanel(() => import("@/components/admin/FuseManagement.vue"));
 import { useSectionTabRoute } from "@/composables/useSectionTabRoute";
 import { useSettingsPageDirty } from "@/composables/useSettingsPageDirty";
 import { toast } from "@/composables/useToast";
@@ -28,7 +22,6 @@ const tabs = [
   { key: FUSE_TAB, label: "本地挂载" },
 ];
 
-const route = useRoute();
 const webdavSettingsRef = ref<InstanceType<typeof WebDAVSettings> | null>(null);
 const fuseMgmtRef = ref<InstanceType<typeof FuseManagementComponent> | null>(null);
 const savingWebdav = ref(false);
@@ -36,25 +29,25 @@ const savingWebdav = ref(false);
 const webdavDirty = computed(() => Boolean(webdavSettingsRef.value?.getDirty?.()));
 const fuseDirty = computed(() => Boolean(fuseMgmtRef.value?.getDirty?.()));
 
-function normalizeShareTab(tab: string): string {
-  const trimmed = tab.trim();
-  if (!trimmed) return WEBDAV_TAB;
-  return VALID_TABS.includes(trimmed as (typeof VALID_TABS)[number]) ? trimmed : WEBDAV_TAB;
-}
-
-function currentShareTab(): string {
-  return normalizeShareTab(String(route.query.tab ?? WEBDAV_TAB));
-}
-
-const pageDirty = computed(() => {
-  const tab = currentShareTab();
-  if (tab === WEBDAV_TAB) return webdavDirty.value;
-  if (tab === FUSE_TAB) return fuseDirty.value;
-  return false;
+// 历史导航时 route.query.tab 已是目标 tab，因此脏判定/撤销必须以 activeTab（离开前的 tab）为准。
+let confirmDiscardRef: ((check?: () => boolean) => Promise<boolean>) | null = null;
+const { activeTab, setActiveTab } = useSectionTabRoute(WEBDAV_TAB, VALID_TABS, {
+  beforeTabChange: async (from, to) => {
+    if (from === to) return true;
+    const leavingDirty =
+      (from === WEBDAV_TAB && webdavDirty.value) ||
+      (from === FUSE_TAB && fuseDirty.value);
+    if (!leavingDirty) return true;
+    return (await confirmDiscardRef?.(() => leavingDirty)) ?? false;
+  },
 });
 
+const pageDirty = computed(() =>
+  activeTab.value === WEBDAV_TAB ? webdavDirty.value : fuseDirty.value,
+);
+
 function revertPageSettings() {
-  const tab = currentShareTab();
+  const tab = activeTab.value;
   if (tab === WEBDAV_TAB) {
     webdavSettingsRef.value?.revert?.();
     return;
@@ -66,17 +59,7 @@ function revertPageSettings() {
 }
 
 const { confirmDiscardChanges } = useSettingsPageDirty(pageDirty, revertPageSettings);
-
-const { activeTab, setActiveTab } = useSectionTabRoute(WEBDAV_TAB, VALID_TABS, {
-  beforeTabChange: async (from, to) => {
-    if (from === to) return true;
-    const leavingDirty =
-      (from === WEBDAV_TAB && webdavDirty.value) ||
-      (from === FUSE_TAB && fuseDirty.value);
-    if (!leavingDirty) return true;
-    return confirmDiscardChanges(() => leavingDirty);
-  },
-});
+confirmDiscardRef = confirmDiscardChanges;
 
 async function saveWebdav() {
   if (!webdavDirty.value || !webdavSettingsRef.value) return;

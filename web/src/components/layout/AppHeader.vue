@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { logout } from "@/api/auth";
 import { useAuthStore } from "@/stores/auth";
+import { resetSession } from "@/composables/useSessionReset";
 import { toast } from "@/composables/useToast";
 import { useTransferBadge } from "@/composables/upload/useTransferBadge";
 import {
@@ -195,7 +196,7 @@ async function handleLogout() {
   } catch {
     /* 即使接口失败也清本地状态 */
   }
-  auth.clear();
+  resetSession();
   toast.success("已退出登录");
   loggingOut.value = false;
 }

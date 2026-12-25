@@ -20,15 +20,20 @@ const results = ref<MagnetSearchResult[]>([]);
 const loading = ref(false);
 const error = ref("");
 const searched = ref(false);
-const qbPushing = ref<Record<number, boolean>>({});
+const qbPushing = ref<Record<string, boolean>>({});
 const offlineOpen = ref(false);
 const offlineMagnet = ref("");
 const offlineName = ref("");
 const activeSite = ref(""); // 当前选中的站点 URL
+let searchSeq = 0;
 
 onMounted(async () => {
   void refreshFavorites();
-  await loadSites();
+  try {
+    await loadSites();
+  } catch {
+    toast.error("磁力站点加载失败，请稍后重试");
+  }
   if (!activeSite.value && sites.value.length > 0) {
     activeSite.value = sites.value[0].url;
   }
@@ -36,6 +41,7 @@ onMounted(async () => {
 
 // 切换 tab 时清空旧结果（避免误以为还是上一个站的结果）
 watch(activeSite, () => {
+  searchSeq += 1;
   if (searched.value) {
     results.value = [];
     searched.value = false;
@@ -55,14 +61,18 @@ async function search() {
   }
   loading.value = true;
   error.value = "";
+  const seq = ++searchSeq;
   try {
-    results.value = (await searchMagnet(q, activeSite.value)) ?? [];
+    const next = (await searchMagnet(q, activeSite.value)) ?? [];
+    if (seq !== searchSeq) return;
+    results.value = next;
     searched.value = true;
   } catch (e) {
+    if (seq !== searchSeq) return;
     error.value = getApiErrorMessage(e, "搜索失败，请检查站点地址或代理配置");
     results.value = [];
   } finally {
-    loading.value = false;
+    if (seq === searchSeq) loading.value = false;
   }
 }
 
@@ -79,7 +89,8 @@ async function pushToQB(r: MagnetSearchResult) {
     toast.warning("该结果没有磁力链");
     return;
   }
-  const trackKey = r.id || 0;
+  const trackKey = String(r.hash || r.magnet || r.id || "");
+  if (!trackKey) return;
   qbPushing.value[trackKey] = true;
   try {
     await addToQB(r.magnet);
@@ -253,11 +264,11 @@ function formatDate(unix: number): string {
             type="button"
             variant="primary"
             size="sm"
-            :disabled="!!qbPushing[r.id]"
+            :disabled="!!qbPushing[String(r.hash || r.magnet || r.id || '')]"
             @click="pushToQB(r)"
           >
             <i class="fa-solid fa-download" aria-hidden="true"></i>
-            {{ qbPushing[r.id] ? "推送中…" : "下载到 qB" }}
+            {{ qbPushing[String(r.hash || r.magnet || r.id || '')] ? "推送中…" : "下载到 qB" }}
           </AppButton>
           <AppButton type="button" variant="secondary" size="sm" @click="openOffline(r)">
             <i class="fa-solid fa-cloud-arrow-down" aria-hidden="true"></i>离线

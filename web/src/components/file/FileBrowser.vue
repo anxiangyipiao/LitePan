@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { storeToRefs } from "pinia";
 import { useBrowserStore, type Crumb } from "@/stores/browser";
 import { useAuthStore } from "@/stores/auth";
+import { resetSession } from "@/composables/useSessionReset";
 import { useFileSort } from "@/composables/useFileSort";
 import { fileKey, useFileSelection } from "@/composables/useFileSelection";
 import { useFileActions, type DeleteMode } from "@/composables/useFileActions";
@@ -95,7 +96,7 @@ const bottomSheetTarget = ref<FileItem | null>(null);
 
 async function handleLogout() {
   try { await logout(); } catch { /* ignore */ }
-  auth.clear();
+  resetSession();
   toast.success("已退出登录");
   router.push("/login");
 }
@@ -150,6 +151,9 @@ const uploadApi = useUploadTasks({
   currentPath: currentParentId,
   breadcrumbItems: breadcrumb,
   selectedFilesList: selectedFiles,
+  clearSelection: () => {
+    selectedIds.value = [];
+  },
   files,
   uploadFileInput,
   uploadFolderInput,
@@ -498,7 +502,8 @@ async function loadInitialTaskState() {
       offline.fetchTasks(true, true),
     ]);
     if (relay.activeRelayCount.value > 0) {
-      await relay.openRelayMonitoring();
+      // 上面已 fetchRelayTasks，避免启动时重复拉取。
+      await relay.openRelayMonitoring({ skipFetch: true });
     }
     if (route.query.taskPanel === "relay") {
       await uploadApi.openUploadTaskPanel("relay");

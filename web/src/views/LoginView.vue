@@ -2,7 +2,7 @@
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import AnimatedCharacters from "@/components/AnimatedCharacters.vue";
-import { fetchAuthStatus, login, resetPassword } from "@/api/auth";
+import { login, resetPassword } from "@/api/auth";
 import { useAuthStore } from "@/stores/auth";
 import { confirm, showConfirm } from "@/composables/useConfirm";
 import { toast } from "@/composables/useToast";
@@ -115,15 +115,9 @@ async function handleForgotPassword() {
 }
 
 onMounted(async () => {
-  try {
-    const status = await fetchAuthStatus();
-    if (status.is_admin) {
-      await auth.applyStatus(status);
-      await router.replace("/admin");
-    }
-  } catch {
-    /* 未登录，继续显示登录页 */
-  }
+  // 复用 auth.load() 的 inflight 去重，避免与路由守卫重复请求 /auth/status。
+  if (!auth.loaded) await auth.load();
+  if (auth.sessionAdmin) await router.replace("/admin");
 });
 </script>
 

@@ -11,7 +11,8 @@ const open = ref(false);
 export function useTransferBadge() {
   function setBadge(c: number, k: TransferBadgeKind = "") {
     count.value = c > 0 ? c : 0;
-    kind.value = c > 0 ? k : "";
+    // 即使没有活跃任务，也要透传 failed/success 状态，供顶栏展示失败提示。
+    kind.value = k;
   }
   function setOpen(v: boolean) {
     open.value = v;

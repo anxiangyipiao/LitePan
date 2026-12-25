@@ -38,8 +38,10 @@ export const useBrowserStore = defineStore("browser", () => {
   const favoritesOpen = ref(false);
   // 会话内是否已加载过一次全局收藏夹：首次加载恢复历史开合状态
   let favoritesLoadedOnce = false;
-  let loadFilesSeq = 0;
-  let refreshFilesSeq = 0;
+  // 普通加载与强制刷新共用单一请求序列和 AbortController，避免旧缓存覆盖最新结果、loading 卡死。
+  let listSeq = 0;
+  let listAbort: AbortController | null = null;
+  let nonSilentInflight = 0;
   let favoritesSaveChain = Promise.resolve();
 
   const accounts = computed(() => accountsStore.accounts.filter((a) => a.is_active));
@@ -53,8 +55,21 @@ export const useBrowserStore = defineStore("browser", () => {
     currentAccountId.value = accountId;
   }
 
-  function enqueueFavoritesSave(payload: Parameters<typeof filesApi.saveFavorites>[0]) {
-    const request = favoritesSaveChain.then(() => filesApi.saveFavorites(payload));
+  type FavoritesStateInput =
+    | BrowserFavoritesState
+    | ((current: BrowserFavoritesState) => BrowserFavoritesState);
+
+  function enqueueFavoritesSave(
+    compute: (current: BrowserFavoritesState) => BrowserFavoritesState,
+  ) {
+    const request = favoritesSaveChain.then(async () => {
+      // 队列执行时基于最新已保存状态计算，避免连续快速操作互相覆盖。
+      const payload = compute({ open: favoritesOpen.value, items: favorites.value });
+      const saved = await filesApi.saveFavorites(payload);
+      favorites.value = saved.items;
+      favoritesOpen.value = saved.open;
+      return saved;
+    });
     favoritesSaveChain = request.then(() => undefined, () => undefined);
     return request;
   }
@@ -76,25 +91,23 @@ export const useBrowserStore = defineStore("browser", () => {
     }
   }
 
-  async function persistFavoritesState(nextState: BrowserFavoritesState, opts?: { successMessage?: string; silent?: boolean }) {
-    const prevItems = favorites.value;
-    const prevOpen = favoritesOpen.value;
-    favorites.value = nextState.items;
-    favoritesOpen.value = nextState.open;
+  async function persistFavoritesState(
+    nextState: FavoritesStateInput,
+    opts?: { successMessage?: string; silent?: boolean },
+  ) {
+    const compute = typeof nextState === "function" ? nextState : () => nextState;
+    const optimistic = compute({ open: favoritesOpen.value, items: favorites.value });
+    favorites.value = optimistic.items;
+    favoritesOpen.value = optimistic.open;
     try {
-      const saved = await enqueueFavoritesSave({
-        open: nextState.open,
-        items: nextState.items,
-      });
-      favorites.value = saved.items;
-      favoritesOpen.value = saved.open;
+      await enqueueFavoritesSave(compute);
       if (opts?.successMessage) {
         toast.success(opts.successMessage);
       }
       return true;
     } catch (e) {
-      favorites.value = prevItems;
-      favoritesOpen.value = prevOpen;
+      // 失败时以服务端权威状态为准，避免用旧快照回滚掉后续已成功的操作。
+      await loadFavorites({ silent: true });
       if (!opts?.silent) {
         toast.error(getApiErrorMessage(e, "收藏夹保存失败"));
       }
@@ -139,39 +152,42 @@ export const useBrowserStore = defineStore("browser", () => {
       toast.info("收藏名不能为空");
       return;
     }
-    await persistFavoritesState({
-      open: true,
-      items: [
-        ...favorites.value,
-        {
-          id: currentParentId.value,
-          name: nextName,
-          account_id: accountId,
-          crumbs: breadcrumb.value.map((item) => ({ id: item.id, name: item.name })),
-        },
-      ],
-    }, { successMessage: "已加入收藏夹" });
+    const newItem: BrowserFavoriteItem = {
+      id: currentParentId.value,
+      name: nextName,
+      account_id: accountId,
+      crumbs: breadcrumb.value.map((item) => ({ id: item.id, name: item.name })),
+    };
+    await persistFavoritesState(
+      (cur) => ({
+        open: true,
+        items: cur.items.some((it) => favoriteKey(it) === favoriteKey(newItem))
+          ? cur.items
+          : [...cur.items, newItem],
+      }),
+      { successMessage: "已加入收藏夹" },
+    );
   }
 
   async function removeFavorite(item: BrowserFavoriteItem) {
     const key = favoriteKey(item);
-    await persistFavoritesState({
-      open: favoritesOpen.value,
-      items: favorites.value.filter((it) => favoriteKey(it) !== key),
-    });
+    await persistFavoritesState((cur) => ({
+      open: cur.open,
+      items: cur.items.filter((it) => favoriteKey(it) !== key),
+    }));
   }
 
   async function moveFavorite(item: BrowserFavoriteItem, direction: -1 | 1) {
     const key = favoriteKey(item);
-    const idx = favorites.value.findIndex((it) => favoriteKey(it) === key);
-    if (idx < 0) return;
-    const next = idx + direction;
-    if (next < 0 || next >= favorites.value.length) return;
-    const items = [...favorites.value];
-    [items[idx], items[next]] = [items[next], items[idx]];
-    await persistFavoritesState({
-      open: favoritesOpen.value,
-      items,
+    await persistFavoritesState((cur) => {
+      const curIdx = cur.items.findIndex((it) => favoriteKey(it) === key);
+      if (curIdx < 0 || curIdx + direction < 0 || curIdx + direction >= cur.items.length) return cur;
+      const nextItems = [...cur.items];
+      [nextItems[curIdx], nextItems[curIdx + direction]] = [
+        nextItems[curIdx + direction],
+        nextItems[curIdx],
+      ];
+      return { open: cur.open, items: nextItems };
     }, { silent: true });
   }
 
@@ -182,16 +198,20 @@ export const useBrowserStore = defineStore("browser", () => {
       return;
     }
     const key = favoriteKey(item);
-    await persistFavoritesState({
-      open: favoritesOpen.value,
-      items: favorites.value.map((it) =>
+    await persistFavoritesState((cur) => ({
+      open: cur.open,
+      items: cur.items.map((it) =>
         favoriteKey(it) === key ? { ...it, name: nextName } : it,
       ),
-    }, { successMessage: "收藏名已更新" });
+    }), { successMessage: "收藏名已更新" });
   }
 
   async function openFavorite(favorite: BrowserFavoriteItem) {
     if (favorite.account_id == null) return;
+    if (!accounts.value.some((a) => a.id === favorite.account_id)) {
+      toast.warning("收藏所在账号已不可用");
+      return;
+    }
     await openDirectory(favorite.account_id, favorite.crumbs, { silent: true });
   }
 
@@ -225,7 +245,7 @@ export const useBrowserStore = defineStore("browser", () => {
       files.value = [];
       return;
     }
-    if (opts?.reconcile) {
+    if (opts?.reconcile !== false) {
       const switched = await ensureValidCurrentAccount();
       if (switched) {
         await loadFiles();
@@ -263,13 +283,14 @@ export const useBrowserStore = defineStore("browser", () => {
     crumbs: Crumb[],
     opts?: LoadFilesOptions,
   ) {
-    if (!accounts.value.some((a) => a.id === accountId)) {
-      await ensureValidCurrentAccount();
-      if (currentAccountId.value === null) return;
-    } else {
+    const switched =
+      !accounts.value.some((a) => a.id === accountId) && (await ensureValidCurrentAccount());
+    if (currentAccountId.value === null) return;
+    // 账号回退时不能用旧账号的 crumbs，否则会用默认账号请求旧目录并持久化坏路径。
+    if (!switched) {
       setCurrentAccount(accountId);
+      breadcrumb.value = crumbs.length ? cloneCrumbs(crumbs) : [ROOT];
     }
-    breadcrumb.value = crumbs.length ? cloneCrumbs(crumbs) : [ROOT];
     await loadFiles(opts);
   }
 
@@ -291,33 +312,48 @@ export const useBrowserStore = defineStore("browser", () => {
     }
   }
 
-  async function loadFiles(opts?: LoadFilesOptions) {
+  async function loadFilesInternal(opts?: LoadFilesOptions, asForceRefresh = false) {
     const accountId = currentAccountId.value;
     if (accountId === null) return;
     const parentId = currentParentId.value;
-    const requestSeq = ++loadFilesSeq;
+    listAbort?.abort();
+    listAbort = new AbortController();
+    const requestSeq = ++listSeq;
     const silent = opts?.silent ?? false;
-    if (!silent) loading.value = true;
+    if (!silent) {
+      nonSilentInflight += 1;
+      loading.value = true;
+    }
+    if (asForceRefresh) refreshing.value = true;
     error.value = "";
     const started = performance.now();
     try {
       const res = await filesApi.list(accountId, parentId, {
         forceRefresh: opts?.forceRefresh,
+        signal: listAbort.signal,
       });
-      if (isStaleFileListRequest(requestSeq, accountId, parentId)) return;
+      if (isStaleListRequest(requestSeq, accountId, parentId)) return;
       files.value = res.items;
       filesResortTick.value += 1;
       responseTime.value = `${Math.round(performance.now() - started)}ms`;
       applyCacheHitRate(res.hit_rate);
+      if (asForceRefresh) toast.success(`强制刷新成功，获取到 ${res.items.length} 个项目`);
     } catch (e) {
-      if (isStaleFileListRequest(requestSeq, accountId, parentId)) return;
+      if (isStaleListRequest(requestSeq, accountId, parentId)) return;
       if (!silent) files.value = [];
       error.value = getApiErrorMessage(e, "加载失败");
       responseTime.value = "-";
-      if (!silent) toast.error(error.value);
+      if (!silent || asForceRefresh) toast.error(error.value);
     } finally {
-      if (!silent && requestSeq === loadFilesSeq) loading.value = false;
+      if (!silent) nonSilentInflight = Math.max(0, nonSilentInflight - 1);
+      if (asForceRefresh && requestSeq === listSeq) refreshing.value = false;
+      // 只有最新请求收尾且无在途非静默请求时才清 loading，避免静默刷新打断前一次收尾。
+      if (requestSeq === listSeq && nonSilentInflight === 0) loading.value = false;
     }
+  }
+
+  function loadFiles(opts?: LoadFilesOptions) {
+    return loadFilesInternal(opts, false);
   }
 
   function removeFilesLocally(ids: string[]) {
@@ -330,11 +366,13 @@ export const useBrowserStore = defineStore("browser", () => {
     files.value = files.value.map((f) =>
       String(f.id || f.name) === id ? { ...f, name: newName } : f,
     );
+    filesResortTick.value += 1;
   }
 
   function addFolderLocally(folder: FileItem) {
     if (files.value.some((f) => f.name.toLowerCase() === folder.name.toLowerCase())) return;
     files.value = [folder, ...files.value];
+    filesResortTick.value += 1;
   }
 
   async function refreshFiles() {
@@ -343,41 +381,15 @@ export const useBrowserStore = defineStore("browser", () => {
       toast.info("请先选择一个账号");
       return;
     }
-    const parentId = currentParentId.value;
-    const requestSeq = ++refreshFilesSeq;
-    refreshing.value = true;
-    error.value = "";
-    const started = performance.now();
-    try {
-      const res = await filesApi.list(accountId, parentId, {
-        forceRefresh: true,
-      });
-      if (isStaleRefreshRequest(requestSeq, accountId, parentId)) return;
-      files.value = res.items;
-      filesResortTick.value += 1;
-      responseTime.value = `${Math.round(performance.now() - started)}ms`;
-      applyCacheHitRate(res.hit_rate);
-      toast.success(`强制刷新成功，获取到 ${res.items.length} 个项目`);
-    } catch (e) {
-      if (isStaleRefreshRequest(requestSeq, accountId, parentId)) return;
-      error.value = getApiErrorMessage(e, "刷新失败");
-      responseTime.value = "-";
-      toast.error(error.value);
-    } finally {
-      if (requestSeq === refreshFilesSeq) refreshing.value = false;
-    }
+    await loadFilesInternal({ forceRefresh: true }, true);
   }
 
   function isCurrentLocation(accountId: number, parentId: string) {
     return currentAccountId.value === accountId && currentParentId.value === parentId;
   }
 
-  function isStaleFileListRequest(requestSeq: number, accountId: number, parentId: string) {
-    return requestSeq !== loadFilesSeq || !isCurrentLocation(accountId, parentId);
-  }
-
-  function isStaleRefreshRequest(requestSeq: number, accountId: number, parentId: string) {
-    return requestSeq !== refreshFilesSeq || !isCurrentLocation(accountId, parentId);
+  function isStaleListRequest(requestSeq: number, accountId: number, parentId: string) {
+    return requestSeq !== listSeq || !isCurrentLocation(accountId, parentId);
   }
 
   async function enterFolder(folder: FileItem) {
@@ -393,6 +405,24 @@ export const useBrowserStore = defineStore("browser", () => {
 
   function downloadURL(file: FileItem): string {
     return filesApi.downloadURL(currentAccountId.value as number, file.id);
+  }
+
+  function resetSession() {
+    listAbort?.abort();
+    listAbort = null;
+    listSeq += 1;
+    nonSilentInflight = 0;
+    currentAccountId.value = null;
+    breadcrumb.value = [ROOT];
+    files.value = [];
+    favorites.value = [];
+    favoritesOpen.value = false;
+    favoritesLoadedOnce = false;
+    loading.value = false;
+    refreshing.value = false;
+    error.value = "";
+    responseTime.value = "-";
+    cacheRate.value = "-";
   }
 
   return {
@@ -431,5 +461,6 @@ export const useBrowserStore = defineStore("browser", () => {
     enterFolder,
     goTo,
     downloadURL,
+    resetSession,
   };
 });

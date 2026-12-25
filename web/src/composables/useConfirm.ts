@@ -3,6 +3,7 @@ import type { ConfirmDialogResult, ConfirmOptions, ConfirmState } from "@/types/
 
 type Resolver = (value: ConfirmDialogResult) => void;
 type Rejecter = (reason?: unknown) => void;
+type PendingConfirm = { options: ConfirmOptions; resolve: Resolver; reject: Rejecter };
 
 const defaultState = (): ConfirmState & {
   _resolve?: Resolver;
@@ -29,20 +30,40 @@ const defaultState = (): ConfirmState & {
 const state = reactive(defaultState());
 export const confirmChecked = ref(false);
 
+// 并发确认按 FIFO 排队，避免后一次 showConfirm 覆盖前一次的 resolver 导致 Promise 永不 settle。
+const queue: PendingConfirm[] = [];
+
 function reset() {
   Object.assign(state, defaultState());
+  delete state._resolve;
+  delete state._reject;
   confirmChecked.value = false;
+}
+
+function presentNext() {
+  const next = queue.shift();
+  if (!next) return;
+  applyOptions(next.options);
+  state._resolve = next.resolve;
+  state._reject = next.reject;
+}
+
+function settleCurrent(result?: ConfirmDialogResult, reason?: unknown) {
+  const resolve = state._resolve;
+  const reject = state._reject;
+  reset();
+  if (result !== undefined) resolve?.(result);
+  else reject?.(reason);
+  presentNext();
 }
 
 function close() {
   if (state.loading) return;
-  state._reject?.(new Error("Modal closed"));
-  reset();
+  settleCurrent(undefined, new Error("Modal closed"));
 }
 
 function finish(result: ConfirmDialogResult) {
-  state._resolve?.(result);
-  reset();
+  settleCurrent(result);
 }
 
 function confirmAction() {
@@ -81,9 +102,8 @@ function applyOptions(options: ConfirmOptions) {
 
 export function showConfirm(options: ConfirmOptions): Promise<ConfirmDialogResult> {
   return new Promise((resolve, reject) => {
-    applyOptions(options);
-    state._resolve = resolve;
-    state._reject = reject;
+    queue.push({ options, resolve, reject });
+    if (!state.open) presentNext();
   });
 }
 

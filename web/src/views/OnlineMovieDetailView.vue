@@ -46,7 +46,7 @@ watch(activeSite, () => {
     magnetSearched.value = false;
   }
 });
-const qbPushing = ref<Record<number, boolean>>({});
+const qbPushing = ref<Record<string, boolean>>({});
 const offlineOpen = ref(false);
 const offlineMagnet = ref("");
 const offlineName = ref("");
@@ -126,7 +126,8 @@ async function pushToQB(r: MagnetSearchResult) {
     toast.warning("该结果没有磁力链");
     return;
   }
-  const trackKey = r.id || 0;
+  const trackKey = String(r.hash || r.magnet || r.id || "");
+  if (!trackKey) return;
   qbPushing.value[trackKey] = true;
   try {
     await addToQB(r.magnet);
@@ -336,8 +337,8 @@ onMounted(async () => {
             </div>
             <div class="omd-magnet-actions">
               <AppButton size="sm" variant="secondary" @click="copyMagnet(r)">复制</AppButton>
-              <AppButton size="sm" variant="primary" :disabled="!!qbPushing[r.id || 0]" @click="pushToQB(r)">
-                {{ qbPushing[r.id || 0] ? "推送中…" : "下载到 qB" }}
+              <AppButton size="sm" variant="primary" :disabled="!!qbPushing[String(r.hash || r.magnet || r.id || '')]" @click="pushToQB(r)">
+                {{ qbPushing[String(r.hash || r.magnet || r.id || '')] ? "推送中…" : "下载到 qB" }}
               </AppButton>
               <AppButton size="sm" variant="secondary" @click="openOffline(r)">离线到网盘</AppButton>
             </div>

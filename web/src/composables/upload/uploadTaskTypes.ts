@@ -14,6 +14,7 @@ export type UploadTaskDeps = {
   currentPath: Ref<string>;
   breadcrumbItems: Ref<UploadCrumb[]>;
   selectedFilesList: Ref<FileItem[]>;
+  clearSelection: () => void;
   files: Ref<FileItem[]>;
   uploadFileInput: Ref<HTMLInputElement | null>;
   uploadFolderInput: Ref<HTMLInputElement | null>;

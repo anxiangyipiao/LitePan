@@ -24,8 +24,18 @@ async function fetchSites(): Promise<MagnetSite[]> {
 export function useMagnetSites() {
   function load(force = false): Promise<MagnetSite[]> {
     if (force) loadPromise = null;
-    if (!loadPromise) loadPromise = fetchSites();
+    if (!loadPromise) {
+      // 失败时清空缓存，避免一次后端抖动导致站点永久不可用。
+      loadPromise = fetchSites().catch((e) => {
+        loadPromise = null;
+        throw e;
+      });
+    }
     return loadPromise;
   }
-  return { sites, loading, load };
+  function reset() {
+    sites.value = [];
+    loadPromise = null;
+  }
+  return { sites, loading, load, reset };
 }

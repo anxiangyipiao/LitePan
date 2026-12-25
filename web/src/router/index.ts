@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
-import { fetchAuthStatus } from "@/api/auth";
 import { useAuthStore } from "@/stores/auth";
 import AppShell from "@/components/layout/AppShell.vue";
 
@@ -72,42 +71,23 @@ router.beforeEach(async (to) => {
     if (auth.loaded && auth.sessionAdmin) {
       return true;
     }
-    try {
-      const status = await fetchAuthStatus();
-      if (!status.is_admin) {
-        return { path: "/login", query: { redirect: to.fullPath } };
-      }
-      auth.applyStatus(status);
-      return true;
-    } catch {
+    await auth.load();
+    if (!auth.sessionAdmin) {
       return { path: "/login", query: { redirect: to.fullPath } };
     }
+    return true;
   }
 
   if (to.meta.guestOnly) {
-    if (auth.loaded && auth.sessionAdmin) return "/admin";
-    try {
-      const status = await fetchAuthStatus();
-      if (status.is_admin) {
-        auth.applyStatus(status);
-        return "/admin";
-      }
-    } catch {
-      /* 未登录，继续访问登录页 */
-    }
+    if (!auth.loaded) await auth.load();
+    if (auth.sessionAdmin) return "/admin";
   }
 
   if (to.name === "home" || to.name === "movies") {
-    if (auth.loaded && auth.sessionAdmin) return true;
-    try {
-      const status = await fetchAuthStatus();
-      auth.applyStatus(status);
-      if (!status.public_index_enabled && !status.is_admin) {
-        return { path: "/login", query: { redirect: to.fullPath } };
-      }
-    } catch {
-      /* 网络异常时仍允许访问首页 */
-    }
+    if (!auth.loaded) await auth.load();
+    // auth.load() 失败时 publicIndexEnabled 保持默认 true，网络异常仍允许访问首页。
+    if (auth.sessionAdmin || auth.publicIndexEnabled) return true;
+    return { path: "/login", query: { redirect: to.fullPath } };
   }
 
   return true;

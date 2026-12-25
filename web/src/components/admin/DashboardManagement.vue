@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { accountsApi } from "@/api/accounts";
 import { clearCache, fetchCacheStats, type CacheStats } from "@/api/cache";
 import {
@@ -18,13 +18,8 @@ import { fetchStrmTasks, type StrmTask } from "@/api/strm";
 import SectionTabBar from "@/components/admin/SectionTabBar.vue";
 import AppCardActionButton from "@/components/base/AppCardActionButton.vue";
 // 日志面板非默认 tab，按需加载,减小仪表盘首包。
-import BusySpinner from "@/components/base/BusySpinner.vue";
-const SystemLogs = defineAsyncComponent({
-  loader: () => import("@/components/admin/SystemLogs.vue") as never,
-  loadingComponent: BusySpinner,
-  delay: 200,
-  timeout: 15000,
-});
+import { createLazyPanel } from "@/composables/useLazyPanel";
+const SystemLogs = createLazyPanel(() => import("@/components/admin/SystemLogs.vue"));
 import { useSectionTabRoute } from "@/composables/useSectionTabRoute";
 import { useAdminPageLoading } from "@/composables/useAdminLoadingBar";
 import { toast } from "@/composables/useToast";

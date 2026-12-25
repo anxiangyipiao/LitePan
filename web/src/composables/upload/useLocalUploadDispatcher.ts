@@ -48,7 +48,8 @@ export function useLocalUploadDispatcher(
     }
 
     const formData = new FormData();
-    formData.append("account_id", String(deps.selectedAccountId.value));
+    // 使用任务创建时固化的账号，避免排队期间切换账号导致文件上传到错误网盘。
+    formData.append("account_id", String(task.account_id ?? deps.selectedAccountId.value));
     formData.append("path", targetPath);
     formData.append("file", selectedFile);
     formData.append("conflict_policy", conflictPolicy);

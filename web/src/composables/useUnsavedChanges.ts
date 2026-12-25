@@ -69,3 +69,5 @@ export function useUnsavedChanges() {
     removeDirtySource,
   };
 }
+
+export { discardChanges };

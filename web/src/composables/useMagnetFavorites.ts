@@ -13,6 +13,13 @@ const items = ref<MagnetFavorite[]>([]);
 const loading = ref(false);
 const loaded = ref(false);
 let inflight: Promise<void> | null = null;
+let mutationChain: Promise<unknown> = Promise.resolve();
+
+function serializeMutation<T>(task: () => Promise<T>): Promise<T> {
+  const next = mutationChain.then(task, task);
+  mutationChain = next.then(() => undefined, () => undefined);
+  return next;
+}
 
 async function refresh(): Promise<void> {
   if (inflight) return inflight;
@@ -48,33 +55,44 @@ async function toggle(input: MagnetFavoriteInput): Promise<boolean> {
 }
 
 async function favorite(input: MagnetFavoriteInput): Promise<boolean> {
-  try {
-    items.value = (await addMagnetFavorite(input)) ?? [];
-    toast.success("已加入收藏");
-    return true;
-  } catch (e) {
-    toast.error(getApiErrorMessage(e, "收藏失败"));
-    return false;
-  }
+  return serializeMutation(async () => {
+    try {
+      items.value = (await addMagnetFavorite(input)) ?? [];
+      toast.success("已加入收藏");
+      return true;
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, "收藏失败"));
+      return false;
+    }
+  });
 }
 
 async function unfavorite(hash: string): Promise<boolean> {
-  try {
-    items.value = (await removeMagnetFavorite(hash)) ?? [];
-    toast.success("已取消收藏");
-    return true;
-  } catch (e) {
-    toast.error(getApiErrorMessage(e, "取消收藏失败"));
-    return false;
-  }
+  return serializeMutation(async () => {
+    try {
+      items.value = (await removeMagnetFavorite(hash)) ?? [];
+      toast.success("已取消收藏");
+      return true;
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, "取消收藏失败"));
+      return false;
+    }
+  });
 }
 
 export function useMagnetFavorites() {
+  function reset() {
+    items.value = [];
+    loaded.value = false;
+    inflight = null;
+    mutationChain = Promise.resolve();
+  }
   return {
     items: computed(() => items.value),
     loading: computed(() => loading.value),
     loaded: computed(() => loaded.value),
     refresh,
+    reset,
     isFavorited,
     favorite,
     unfavorite,

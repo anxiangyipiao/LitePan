@@ -515,6 +515,10 @@ const taskPanelCategory = computed({
   get: () => api.taskPanelCategory.value as "upload" | "relay" | "offline",
   set: (v: "upload" | "relay" | "offline") => {
     api.taskPanelCategory.value = v;
+    // 切换分类时按类拉取最新任务，避免新建的离线/跨盘任务要等轮询才显示。
+    if (v === "relay") void relay.fetchRelayTasks();
+    else if (v === "offline") void offline.fetchTasks(true, true);
+    else void api.fetchUploadTasks();
   },
 });
 const uploadTaskView = computed({

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onDeactivated, ref, watchEffect } from "vue";
+import { computed, nextTick, onDeactivated, ref, watchEffect } from "vue";
 import AppButton from "@/components/base/AppButton.vue";
 import SectionTabBar from "@/components/admin/SectionTabBar.vue";
 import AdminSettingsDrawer from "@/components/admin/AdminSettingsDrawer.vue";
@@ -9,19 +9,10 @@ import { useSettingsPageDirty } from "@/composables/useSettingsPageDirty";
 import { readPanelSaving, type SettingsPanelExpose } from "@/composables/useSettingsForm";
 import "@/styles/admin-shared.css";
 
-import BusySpinner from "@/components/base/BusySpinner.vue";
-
-function lazyAuxPanel(loader: () => Promise<unknown>) {
-  return defineAsyncComponent({
-    loader: loader as never,
-    loadingComponent: BusySpinner,
-    delay: 200,
-    timeout: 15000,
-  });
-}
-const StrmScrapePanel = lazyAuxPanel(() => import("@/components/admin/StrmScrapePanel.vue"));
-const StrmScrapeSettings = lazyAuxPanel(() => import("@/components/admin/StrmScrapeSettings.vue"));
-const ProxyToolsPanel = lazyAuxPanel(() => import("@/components/admin/ProxyToolsPanel.vue"));
+import { createLazyPanel } from "@/composables/useLazyPanel";
+const StrmScrapePanel = createLazyPanel(() => import("@/components/admin/StrmScrapePanel.vue"));
+const StrmScrapeSettings = createLazyPanel(() => import("@/components/admin/StrmScrapeSettings.vue"));
+const ProxyToolsPanel = createLazyPanel(() => import("@/components/admin/ProxyToolsPanel.vue"));
 
 const SCRAPE_TAB = "scrape";
 const PROXY_TAB = "proxy";

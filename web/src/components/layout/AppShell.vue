@@ -6,6 +6,7 @@ import SvgIcon from "@/components/icons/SvgIcon.vue";
 import { useAuthStore } from "@/stores/auth";
 import { logout } from "@/api/auth";
 import { toast } from "@/composables/useToast";
+import { resetSession } from "@/composables/useSessionReset";
 import {
   getNextThemePref,
   getThemePref,
@@ -21,7 +22,7 @@ const router = useRouter();
 const auth = useAuthStore();
 
 // 仅缓存影视相关页面（返回保留状态）；网盘页 IndexView 不缓存，避免启动数据不刷新。
-const keepAlivePages = ["MediaLibraryView", "MovieDetailView", "OnlineMoviesView", "MovieDetailView", "MagnetHubView", "AdminView"];
+const keepAlivePages = ["MediaLibraryView", "MovieDetailView", "OnlineMovieDetailView", "MagnetHubView", "AdminView"];
 
 // 管理后台子导航（对应 AdminView 的 nav 定义）
 const adminNav = [
@@ -65,7 +66,7 @@ async function handleLogout() {
   } catch {
     /* 即使接口失败也清本地状态 */
   }
-  auth.clear();
+  resetSession();
   toast.success("已退出登录");
   await router.push("/login");
 }

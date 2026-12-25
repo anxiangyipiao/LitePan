@@ -170,8 +170,8 @@ export function useRelayTasks() {
     await fetchRelayTasks();
   }
 
-  async function openRelayMonitoring() {
-    await fetchRelayTasks();
+  async function openRelayMonitoring(opts?: { skipFetch?: boolean }) {
+    if (!opts?.skipFetch) await fetchRelayTasks();
     connectRelayStream(true);
     if (!relayEventSource) startRelayPolling();
   }

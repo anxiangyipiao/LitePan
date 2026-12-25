@@ -106,7 +106,7 @@ export function useUploadBatchActions(ctx: UploadActionsCtx, closePanel: () => v
       return;
     }
     const crumbs = await buildUploadTaskBreadcrumb(account, task, deps.getRootId);
-    deps.selectedFilesList.value = [];
+    deps.clearSelection();
     await deps.openDirectory(account.id, crumbs, { forceRefresh: true });
     closePanel();
   }

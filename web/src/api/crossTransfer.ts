@@ -107,7 +107,6 @@ export async function* streamCrossTransferNDJSON<T extends Record<string, unknow
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
-      Origin: window.location.origin,
     },
     body: JSON.stringify(body),
     signal,

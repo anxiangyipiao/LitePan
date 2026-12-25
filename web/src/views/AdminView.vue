@@ -2,7 +2,6 @@
 import "@fortawesome/fontawesome-free/css/all.min.css";
 import {
   computed,
-  defineAsyncComponent,
   onMounted,
   ref,
   watch,
@@ -15,6 +14,7 @@ import { useAuthStore } from "@/stores/auth";
 import { provideAdminPageContext } from "@/composables/useAdminLoadingBar";
 import { useUnsavedChanges } from "@/composables/useUnsavedChanges";
 import { toast } from "@/composables/useToast";
+import { createLazyPanel } from "@/composables/useLazyPanel";
 
 const adminPageLoaders = {
   dashboard: () => import("@/components/admin/DashboardManagement.vue"),
@@ -26,25 +26,14 @@ const adminPageLoaders = {
   backup: () => import("@/components/admin/BackupManagement.vue"),
   share: () => import("@/components/admin/FileShareManagement.vue"),
 };
-import BusySpinner from "@/components/base/BusySpinner.vue";
-
-function withSpinner(loader: () => Promise<unknown>) {
-  return defineAsyncComponent({
-    loader: loader as never,
-    loadingComponent: BusySpinner,
-    delay: 200,
-    timeout: 15000,
-  });
-}
-
-const DashboardManagement = withSpinner(adminPageLoaders.dashboard);
-const AccountManagement = withSpinner(adminPageLoaders.accounts);
-const SystemSettings = withSpinner(adminPageLoaders.settings);
-const TaskManagement = withSpinner(adminPageLoaders.tasks);
-const AuxToolsManagement = withSpinner(adminPageLoaders.tools);
-const CrossDriveTransfer = withSpinner(adminPageLoaders["cross-transfer"]);
-const BackupManagement = withSpinner(adminPageLoaders["backup"]);
-const FileShareManagement = withSpinner(adminPageLoaders.share);
+const DashboardManagement = createLazyPanel(adminPageLoaders.dashboard);
+const AccountManagement = createLazyPanel(adminPageLoaders.accounts);
+const SystemSettings = createLazyPanel(adminPageLoaders.settings);
+const TaskManagement = createLazyPanel(adminPageLoaders.tasks);
+const AuxToolsManagement = createLazyPanel(adminPageLoaders.tools);
+const CrossDriveTransfer = createLazyPanel(adminPageLoaders["cross-transfer"]);
+const BackupManagement = createLazyPanel(adminPageLoaders.backup);
+const FileShareManagement = createLazyPanel(adminPageLoaders.share);
 
 const BROWSER_LOCATION_RESET_ONCE_KEY = "litepan:index:reset-once";
 
@@ -153,6 +142,8 @@ watch(
 
 watch(mustChangePassword, (locked) => {
   if (locked) {
+    // 强制改密是服务端硬性锁定，直接清理旧脏源，避免残留全局 dirty 造成幽灵离开确认。
+    discardChanges();
     page.value = "settings";
     router.replace({ query: buildPageQuery("settings") });
   }

@@ -12,6 +12,7 @@ const router = useRouter();
 
 const detail = ref<MediaLibraryDetail | null>(null);
 const loading = ref(false);
+let detailSeq = 0;
 const error = ref("");
 
 // 播放器
@@ -92,15 +93,19 @@ async function loadDetail() {
     error.value = "缺少影视信息";
     return;
   }
+  const seq = ++detailSeq;
   loading.value = true;
   error.value = "";
   detail.value = null;
   try {
-    detail.value = await mediaLibraryApi.detail(lib, id);
+    const next = await mediaLibraryApi.detail(lib, id);
+    if (seq !== detailSeq) return;
+    detail.value = next;
   } catch (e) {
+    if (seq !== detailSeq) return;
     error.value = getApiErrorMessage(e, "详情加载失败");
   } finally {
-    loading.value = false;
+    if (seq === detailSeq) loading.value = false;
   }
 }
 
